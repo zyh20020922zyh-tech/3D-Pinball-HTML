@@ -2,28 +2,29 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#05070f">
-<title>3D Pinball HTML</title>
+<title>3D 弹球游戏</title>
 <style>
 html,body{margin:0;padding:0;height:100%;background:#05070f;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-canvas{display:block;width:100%;height:100%;touch-action:none}
+canvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
 #hud{position:fixed;top:calc(6px + env(safe-area-inset-top));left:0;right:0;display:flex;justify-content:center;color:#a9d4ff;font:600 13px/1.5 system-ui,-apple-system,sans-serif;pointer-events:none;text-shadow:0 0 10px #1b6bff;letter-spacing:.4px;white-space:nowrap}
 #hud .pill{background:rgba(8,18,38,.72);border:1px solid rgba(70,130,240,.35);padding:3px 12px;border-radius:999px}
-#muteBtn{position:fixed;top:calc(6px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));z-index:10;background:rgba(8,18,38,.78);border:1px solid rgba(70,130,240,.4);color:#a9d4ff;font:14px/1 system-ui,sans-serif;padding:6px 9px;border-radius:999px;cursor:pointer;touch-action:manipulation}
+#muteBtn,#pauseBtn{position:fixed;top:calc(6px + env(safe-area-inset-top));z-index:10;background:rgba(8,18,38,.78);border:1px solid rgba(70,130,240,.4);color:#a9d4ff;font:14px/1 system-ui,sans-serif;padding:6px 9px;border-radius:999px;cursor:pointer;touch-action:manipulation}#muteBtn{right:calc(10px + env(safe-area-inset-right))}#pauseBtn{right:calc(58px + env(safe-area-inset-right))}
 #tip{position:fixed;bottom:calc(8px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#5c7ca8;font:12px/1.6 system-ui,-apple-system,sans-serif;pointer-events:none;transition:opacity .6s;padding:0 12px}
 </style>
 </head>
 <body>
-<canvas id="cv"></canvas>
-<div id="hud"><span class="pill" id="hudText">分数 0 · 最高 0 · 球 3 · 1x</span></div>
-<button id="muteBtn" type="button" aria-label="切换音效">🔊</button>
+<canvas id="cv" role="application" aria-label="3D 弹球游戏" tabindex="0"></canvas>
+<div id="hud"><span class="pill" id="hudText" aria-live="polite">分数 0 · 最高 0 · 球 3 · 1x</span></div>
+<button id="pauseBtn" type="button" aria-label="暂停游戏" aria-pressed="false">⏸</button>
+<button id="muteBtn" type="button" aria-label="关闭音效" aria-pressed="false">🔊</button>
 <div id="tip">左半屏 = 左挡板　右半屏 = 右挡板　右下角下拉松手 = 发射</div>
 <script>
 (function () {
   'use strict';
   var cv = document.getElementById('cv'), ctx = cv.getContext('2d');
-  var hudTextEl = document.getElementById('hudText'), tipEl = document.getElementById('tip'), muteBtn = document.getElementById('muteBtn');
+  var hudTextEl = document.getElementById('hudText'), tipEl = document.getElementById('tip'), muteBtn = document.getElementById('muteBtn'), pauseBtn = document.getElementById('pauseBtn');
   var W = 360, H = 640, dpr = 1, scale = 1, ox = 0, oy = 0;
   var bgCanvas = document.createElement('canvas'), bgCtx = bgCanvas.getContext('2d'), bgDirty = true;
 
@@ -39,7 +40,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
   window.addEventListener('resize', layout);
   window.addEventListener('orientationchange', function () { setTimeout(layout, 150); });
 
-  var audioCtx = null, muted = false;
+  var audioCtx = null, muted = false, lastBeepAt = {};
   function unlockAudio() {
     if (muted) return;
     try {
@@ -47,8 +48,11 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
       if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
     } catch (e) {}
   }
-  function beep(freq, dur, type, vol, slideTo) {
+  function beep(freq, dur, type, vol, slideTo, channel) {
     if (muted || !audioCtx || audioCtx.state !== 'running') return;
+    var nowMs = performance.now(), key = channel || type || 'default', minGap = channel === 'collision' ? 35 : 0;
+    if (minGap && nowMs - (lastBeepAt[key] || 0) < minGap) return;
+    lastBeepAt[key] = nowMs;
     try {
       var now = audioCtx.currentTime, osc = audioCtx.createOscillator(), g = audioCtx.createGain();
       osc.type = type || 'sine'; osc.frequency.setValueAtTime(freq, now);
@@ -61,8 +65,20 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
   muteBtn.addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
   muteBtn.addEventListener('click', function (e) {
     e.stopPropagation(); muted = !muted; muteBtn.textContent = muted ? '🔇' : '🔊';
+    muteBtn.setAttribute('aria-label', muted ? '开启音效' : '关闭音效');
+    muteBtn.setAttribute('aria-pressed', String(muted));
     if (!muted) { unlockAudio(); beep(520, 0.06, 'triangle', 0.06); }
   });
+  pauseBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    if (state === 'play' || paused) { paused = !paused; updatePauseButton(); }
+  });
+  function updatePauseButton() {
+    var active = paused && state === 'play';
+    pauseBtn.textContent = active ? '▶' : '⏸';
+    pauseBtn.setAttribute('aria-label', active ? '继续游戏' : '暂停游戏');
+    pauseBtn.setAttribute('aria-pressed', String(active));
+  }
 
   var G = 640, MAXV = 1420, REST_WALL = 0.48, STEP_PX = 4.2, SUB_MAX = 14, LAUNCH_MIN = 800, LAUNCH_MAX = 1360;
   var BEST_KEY = 'pinball_android_best_v2';
@@ -86,9 +102,9 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
     [73, 324, 73, 412], [241, 324, 241, 412],
     [44, 456, 44, 504], [44, 504, 78, 526], [270, 456, 270, 504], [270, 504, 236, 526]
   ];
-  var slings = [{ ax: 44, ay: 456, bx: 78, by: 526, flash: 0 }, { ax: 270, ay: 456, bx: 236, by: 526, flash: 0 }];
-  var bumpers = [{ x: 85, y: 204, r: 19, flash: 0 }, { x: 229, y: 204, r: 19, flash: 0 }, { x: 157, y: 282, r: 21, flash: 0 }];
-  var targets = [{ x: 73, y: 152, r: 8.5, lit: false }, { x: 241, y: 152, r: 8.5, lit: false }, { x: 157, y: 112, r: 9.5, lit: false }];
+  var slings = [{ ax: 44, ay: 456, bx: 78, by: 526, flash: 0, cooldown: 0 }, { ax: 270, ay: 456, bx: 236, by: 526, flash: 0, cooldown: 0 }];
+  var bumpers = [{ x: 85, y: 204, r: 19, flash: 0, cooldown: 0 }, { x: 229, y: 204, r: 19, flash: 0, cooldown: 0 }, { x: 157, y: 282, r: 21, flash: 0, cooldown: 0 }];
+  var targets = [{ x: 73, y: 152, r: 8.5, lit: false, cooldown: 0 }, { x: 241, y: 152, r: 8.5, lit: false, cooldown: 0 }, { x: 157, y: 112, r: 9.5, lit: false, cooldown: 0 }];
 
   function segClosest(ax, ay, bx, by) {
     var abx = bx - ax, aby = by - ay, denom = abx * abx + aby * aby || 1;
@@ -109,21 +125,21 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
     if (ball.y < 46 || ball.y > 140) return;
     if (ball.x <= 296 && ball.x + ball.r > 296 && ball.vx > 0) {
       ball.x = 296 - ball.r; ball.vx = -Math.abs(ball.vx) * 0.55; gateFlash = 0.25;
-      beep(310, 0.04, 'square', 0.03);
+      beep(310, 0.04, 'square', 0.03, undefined, 'collision');
     }
   }
   function hitSling(s) {
     var c = segClosest(s.ax, s.ay, s.bx, s.by), dx = ball.x - c.x, dy = ball.y - c.y, d = Math.hypot(dx, dy);
-    if (d > ball.r + 1.5) return false;
+    if (d > ball.r + 1.5 || s.cooldown > 0) return false;
     if (d < 0.0001) { dx = 0; dy = -1; d = 1; }
     var nx = dx / d, ny = dy / d;
     ball.x = c.x + nx * (ball.r + 1.5); ball.y = c.y + ny * (ball.r + 1.5);
     var vn = ball.vx * nx + ball.vy * ny;
     if (vn < 0) { ball.vx -= 1.5 * vn * nx; ball.vy -= 1.5 * vn * ny; }
     ball.vx += nx * 260; ball.vy += ny * 260 - 60;
-    var pts = 150 * mult; score += pts; s.flash = 0.22;
+    var pts = 150 * mult; score += pts; s.flash = 0.22; s.cooldown = 0.08;
     addRing(c.x, c.y, '#ff8e53', 26); addPopup(c.x, c.y - 10, '+' + pts, '#ffae70');
-    beep(420, 0.06, 'sawtooth', 0.05, 680); haptic(10);
+    beep(420, 0.06, 'sawtooth', 0.05, 680, 'collision'); haptic(10);
     return true;
   }
   function hitFlipper(f) {
@@ -151,10 +167,16 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
   }
 
   function resetBall() { ball.x = 319; ball.y = 586; ball.vx = 0; ball.vy = 0; state = 'ready'; pull = 0; stuckT = 0; trail.length = 0; }
+  function resetGameObjects() {
+    L.angle = L.rest; R.angle = R.rest; L.omega = 0; R.omega = 0; L.on = false; R.on = false;
+    bumpers.forEach(function (x) { x.flash = 0; x.cooldown = 0; });
+    slings.forEach(function (x) { x.flash = 0; x.cooldown = 0; });
+    targets.forEach(function (x) { x.lit = false; x.cooldown = 0; });
+    gateFlash = 0;
+  }
   function restart() {
     score = 0; lives = 3; mult = 1; newBest = false; paused = false;
-    for (var i = 0; i < targets.length; i++) targets[i].lit = false;
-    rings.length = 0; popups.length = 0; resetBall();
+    rings.length = 0; popups.length = 0; resetGameObjects(); resetBall(); updatePauseButton();
   }
   function saveBest() {
     if (score <= best) return;
@@ -200,31 +222,30 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
       hitOneWayGate();
       for (var s = 0; s < slings.length; s++) hitSling(slings[s]);
       hitFlipper(L); hitFlipper(R);
-      for (var w2 = 0; w2 < walls.length; w2++) hitSeg(walls[w2][0], walls[w2][1], walls[w2][2], walls[w2][3], 0.15);
-
       for (var b = 0; b < bumpers.length; b++) {
         var bp = bumpers[b];
-        if (hitCircleObj(bp, 310)) {
-          var pts = 100 * mult; score += pts; bp.flash = 0.25;
+        if (hitCircleObj(bp, 310) && bp.cooldown <= 0) {
+          var pts = 100 * mult; score += pts; bp.flash = 0.25; bp.cooldown = 0.08;
           addRing(bp.x, bp.y, '#7fd4ff', bp.r + 22); addPopup(bp.x, bp.y - bp.r - 4, '+' + pts, '#9ee6ff');
-          beep(560, 0.07, 'triangle', 0.07, 840); haptic(12);
+          beep(560, 0.07, 'triangle', 0.07, 840, 'collision'); haptic(12);
         }
       }
       for (var t = 0; t < targets.length; t++) {
         var tg = targets[t];
-        if (hitCircleObj(tg, 170)) {
+        if (hitCircleObj(tg, 170) && tg.cooldown <= 0) {
+          tg.cooldown = 0.08;
           if (!tg.lit) {
             tg.lit = true; var tpts = 500 * mult; score += tpts;
             addRing(tg.x, tg.y, '#ffd45e', 26); addPopup(tg.x, tg.y - 10, '+' + tpts, '#ffd45e');
-            beep(740, 0.09, 'sine', 0.07, 1020);
+            beep(740, 0.09, 'sine', 0.07, 1020, 'collision');
             if (targets.every(function (x) { return x.lit; })) {
               if (mult < 4) mult++;
               var bonus = 1000 * mult; score += bonus;
               targets.forEach(function (x) { x.lit = false; });
               addPopup(157, 138, mult + 'x 倍率! +' + bonus, '#ff77e9');
-              beep(880, 0.14, 'triangle', 0.09, 1320); haptic(20);
+              beep(880, 0.14, 'triangle', 0.09, 1320, 'collision'); haptic(20);
             }
-          } else { score += 50 * mult; beep(620, 0.04, 'sine', 0.04); }
+          }
         }
       }
       if (ball.y > 622) { lose(); break; }
@@ -235,8 +256,9 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
       if (Math.hypot(ball.vx, ball.vy) < 22) stuckT += dt; else stuckT = 0;
       if (stuckT > 1.5) { ball.vx += (Math.random() - 0.5) * 220; ball.vy -= 190; stuckT = 0; }
     }
-    bumpers.forEach(function (x) { if (x.flash > 0) x.flash -= dt; });
-    slings.forEach(function (x) { if (x.flash > 0) x.flash -= dt; });
+    bumpers.forEach(function (x) { if (x.flash > 0) x.flash -= dt; x.cooldown = Math.max(0, x.cooldown - dt); });
+    slings.forEach(function (x) { if (x.flash > 0) x.flash -= dt; x.cooldown = Math.max(0, x.cooldown - dt); });
+    targets.forEach(function (x) { x.cooldown = Math.max(0, x.cooldown - dt); });
     if (gateFlash > 0) gateFlash -= dt;
     for (var r = rings.length - 1; r >= 0; r--) { rings[r].r += 85 * dt; rings[r].alpha -= 2.4 * dt; if (rings[r].alpha <= 0) rings.splice(r, 1); }
     for (var p = popups.length - 1; p >= 0; p--) { popups[p].y -= 28 * dt; popups[p].life -= dt; if (popups[p].life <= 0) popups.splice(p, 1); }
@@ -358,38 +380,52 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
   }
   requestAnimationFrame(frame);
 
-  var touchRole = {}, keyL = false, keyR = false;
+  var pointerRole = {}, keyL = false, keyR = false;
   function syncFlippers() {
     var tl = false, tr = false;
-    for (var id in touchRole) { if (touchRole[id] === 'L') tl = true; else if (touchRole[id] === 'R') tr = true; }
+    for (var id in pointerRole) { if (pointerRole[id] === 'L') tl = true; else if (pointerRole[id] === 'R') tr = true; }
     L.on = tl || keyL; R.on = tr || keyR;
   }
   function toWorld(cx, cy) { return { x: (cx - ox) / scale, y: (cy - oy) / scale }; }
-  function onStart(t) {
+  function onPointerStart(e) {
     unlockAudio();
-    if (paused && state === 'play') { paused = false; return; }
+    cv.focus();
+    if (paused && state === 'play') { paused = false; updatePauseButton(); return; }
     if (state === 'over') { restart(); return; }
-    var p = toWorld(t.clientX, t.clientY);
-    if (p.x > 292 && p.y > H * 0.72) { touchRole[t.identifier] = 'plunger'; pullStart = t.clientY; pull = 0; }
-    else if (p.x < W / 2) touchRole[t.identifier] = 'L';
-    else touchRole[t.identifier] = 'R';
+    var p = toWorld(e.clientX, e.clientY);
+    if (p.x > 292 && p.y > H * 0.72) {
+      pointerRole[e.pointerId] = 'plunger';
+      pointerRole[e.pointerId + ':startY'] = p.y;
+      pull = 0;
+    } else {
+      pointerRole[e.pointerId] = p.x < W / 2 ? 'L' : 'R';
+    }
     syncFlippers();
+    try { cv.setPointerCapture(e.pointerId); } catch (error) {}
   }
-  function onMove(t) {
-    if (touchRole[t.identifier] === 'plunger') pull = Math.max(0, Math.min(1, (t.clientY - pullStart) / 100));
+  function onPointerMove(e) {
+    if (pointerRole[e.pointerId] === 'plunger') {
+      var p = toWorld(e.clientX, e.clientY);
+      pull = Math.max(0, Math.min(1, (p.y - pointerRole[e.pointerId + ':startY']) / 100));
+    }
   }
-  function onEnd(t) {
-    if (touchRole[t.identifier] === 'plunger') { if (state === 'ready') { if (pull < 0.06) pull = 0.35; launch(); } pull = 0; }
-    delete touchRole[t.identifier]; syncFlippers();
+  function onPointerEnd(e) {
+    if (pointerRole[e.pointerId] === 'plunger') {
+      if (state === 'ready') { if (pull < 0.06) pull = 0.35; launch(); }
+      pull = 0;
+    }
+    delete pointerRole[e.pointerId];
+    delete pointerRole[e.pointerId + ':startY'];
+    syncFlippers();
+    try { cv.releasePointerCapture(e.pointerId); } catch (error) {}
   }
-
-  cv.addEventListener('touchstart', function (e) { e.preventDefault(); for (var i = 0; i < e.changedTouches.length; i++) onStart(e.changedTouches[i]); }, { passive: false });
-  cv.addEventListener('touchmove', function (e) { e.preventDefault(); for (var i = 0; i < e.changedTouches.length; i++) onMove(e.changedTouches[i]); }, { passive: false });
-  cv.addEventListener('touchend', function (e) { e.preventDefault(); for (var i = 0; i < e.changedTouches.length; i++) onEnd(e.changedTouches[i]); }, { passive: false });
-  cv.addEventListener('touchcancel', function (e) { for (var i = 0; i < e.changedTouches.length; i++) onEnd(e.changedTouches[i]); });
-  cv.addEventListener('mousedown', function (e) { onStart({ clientX: e.clientX, clientY: e.clientY, identifier: 'mouse' }); });
-  cv.addEventListener('mousemove', function (e) { onMove({ clientX: e.clientX, clientY: e.clientY, identifier: 'mouse' }); });
-  window.addEventListener('mouseup', function (e) { onEnd({ clientX: e.clientX, clientY: e.clientY, identifier: 'mouse' }); });
+  cv.addEventListener('pointerdown', onPointerStart);
+  cv.addEventListener('pointermove', onPointerMove);
+  cv.addEventListener('pointerup', onPointerEnd);
+  cv.addEventListener('pointercancel', onPointerEnd);
+  window.addEventListener('blur', function () {
+    pointerRole = {}; keyL = false; keyR = false; syncFlippers();
+  });
   window.addEventListener('keydown', function (e) {
     unlockAudio(); var k = e.key.toLowerCase();
     if (e.key === 'ArrowLeft' || k === 'a') { e.preventDefault(); keyL = true; syncFlippers(); }
@@ -407,8 +443,9 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
     if (e.key === 'ArrowRight' || k === 'd') { keyR = false; syncFlippers(); }
   });
   document.addEventListener('visibilitychange', function () {
-    if (document.hidden && state === 'play') { paused = true; touchRole = {}; keyL = false; keyR = false; syncFlippers(); }
+    if (document.hidden && state === 'play') { paused = true; pointerRole = {}; keyL = false; keyR = false; syncFlippers(); updatePauseButton(); }
   });
+  updatePauseButton();
   setTimeout(function () { tipEl.style.opacity = '0'; }, 7000);
 })();
 </script>
