@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#05070f">
+<title>三维弹珠 · 手机版 v2</title>
+<style>
+html,body{margin:0;padding:0;height:100%;background:#05070f;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;top:calc(6px + env(safe-area-inset-top));left:0;right:0;display:flex;justify-content:center;color:#a9d4ff;font:600 13px/1.5 system-ui,-apple-system,sans-serif;pointer-events:none;text-shadow:0 0 10px #1b6bff;letter-spacing:.4px;white-space:nowrap}
+#hud .pill{background:rgba(8,18,38,.72);border:1px solid rgba(70,130,240,.35);padding:3px 12px;border-radius:999px}
+#muteBtn{position:fixed;top:calc(6px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));z-index:10;background:rgba(8,18,38,.78);border:1px solid rgba(70,130,240,.4);color:#a9d4ff;font:14px/1 system-ui,sans-serif;padding:6px 9px;border-radius:999px;cursor:pointer;touch-action:manipulation}
+#tip{position:fixed;bottom:calc(8px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#5c7ca8;font:12px/1.6 system-ui,-apple-system,sans-serif;pointer-events:none;transition:opacity .6s;padding:0 12px}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="hud"><span class="pill" id="hudText">分数 0 · 最高 0 · 球 3 · 1x</span></div>
+<button id="muteBtn" type="button" aria-label="切换音效">🔊</button>
+<div id="tip">左半屏 = 左挡板　右半屏 = 右挡板　右下角下拉松手 = 发射</div>
+<script>
+(function () {
+  'use strict';
+  var cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  var hudTextEl = document.getElementById('hudText'), tipEl = document.getElementById('tip'), muteBtn = document.getElementById('muteBtn');
+  var W = 360, H = 640, dpr = 1, scale = 1, ox = 0, oy = 0;
+  var bgCanvas = document.createElement('canvas'), bgCtx = bgCanvas.getContext('2d'), bgDirty = true;
+
+  function layout() {
+    var cw = window.innerWidth, ch = window.innerHeight;
+    scale = Math.min(cw / W, ch / H);
+    ox = (cw - W * scale) / 2; oy = (ch - H * scale) / 2;
+    dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+    cv.style.width = cw + 'px'; cv.style.height = ch + 'px';
+    bgDirty = true;
+  }
+  window.addEventListener('resize', layout);
+  window.addEventListener('orientationchange', function () { setTimeout(layout, 150); });
+
+  var audioCtx = null, muted = false;
+  function unlockAudio() {
+    if (muted) return;
+    try {
+      if (!audioCtx) { var AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) {}
+  }
+  function beep(freq, dur, type, vol, slideTo) {
+    if (muted || !audioCtx || audioCtx.state !== 'running') return;
+    try {
+      var now = audioCtx.currentTime, osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+      osc.type = type || 'sine'; osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+      g.gain.setValueAtTime(vol || 0.08, now); g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(g); g.connect(audioCtx.destination); osc.start(now); osc.stop(now + dur + 0.01);
+    } catch (e) {}
+  }
+  function haptic(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+  muteBtn.addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
+  muteBtn.addEventListener('click', function (e) {
+    e.stopPropagation(); muted = !muted; muteBtn.textContent = muted ? '🔇' : '🔊';
+    if (!muted) { unlockAudio(); beep(520, 0.06, 'triangle', 0.06); }
+  });
+
+  var G = 640, MAXV = 1420, REST_WALL = 0.48, STEP_PX = 4.2, SUB_MAX = 14, LAUNCH_MIN = 800, LAUNCH_MAX = 1360;
+  var BEST_KEY = 'pinball_android_best_v2';
+  var ball = { x: 319, y: 586, vx: 0, vy: 0, r: 7.5 };
+  var state = 'ready', paused = false, score = 0, lives = 3, mult = 1, pull = 0, pullStart = 0, stuckT = 0, newBest = false, gateFlash = 0;
+  var best = 0;
+  try { best = parseInt(localStorage.getItem(BEST_KEY) || localStorage.getItem('pinball_android_best_v1') || '0', 10) || 0; } catch (e) { best = 0; }
+
+  var trail = [], rings = [], popups = [];
+  function addRing(x, y, color, maxR) { if (rings.length > 16) rings.shift(); rings.push({ x: x, y: y, r: 6, maxR: maxR || 34, color: color, alpha: 0.9 }); }
+  function addPopup(x, y, text, color) { if (popups.length > 14) popups.shift(); popups.push({ x: x, y: y, text: text, color: color || '#ffd45e', life: 0.75, maxLife: 0.75 }); }
+
+  function mkFlipper(px, py, rest, act, len) { return { px: px, py: py, rest: rest, act: act, len: len, angle: rest, omega: 0, on: false }; }
+  var L = mkFlipper(85, 566, 30 * Math.PI / 180, -50 * Math.PI / 180, 58);
+  var R = mkFlipper(229, 566, 150 * Math.PI / 180, 230 * Math.PI / 180, 58);
+
+  var walls = [
+    [18, 44, 18, 616], [18, 44, 342, 44], [342, 44, 342, 616], [296, 616, 296, 140],
+    [18, 527.3, 85, 566], [296, 527.3, 229, 566],
+    [342, 124, 326, 88], [326, 88, 302, 66], [302, 66, 278, 58],
+    [73, 324, 73, 412], [241, 324, 241, 412],
+    [44, 456, 44, 504], [44, 504, 78, 526], [270, 456, 270, 504], [270, 504, 236, 526]
+  ];
+  var slings = [{ ax: 44, ay: 456, bx: 78, by: 526, flash: 0 }, { ax: 270, ay: 456, bx: 236, by: 526, flash: 0 }];
+  var bumpers = [{ x: 85, y: 204, r: 19, flash: 0 }, { x: 229, y: 204, r: 19, flash: 0 }, { x: 157, y: 282, r: 21, flash: 0 }];
+  var targets = [{ x: 73, y: 152, r: 8.5, lit: false }, { x: 241, y: 152, r: 8.5, lit: false }, { x: 157, y: 112, r: 9.5, lit: false }];
+
+  function segClosest(ax, ay, bx, by) {
+    var abx = bx - ax, aby = by - ay, denom = abx * abx + aby * aby || 1;
+    var t = Math.max(0, Math.min(1, ((ball.x - ax) * abx + (ball.y - ay) * aby) / denom));
+    return { x: ax + abx * t, y: ay + aby * t };
+  }
+  function hitSeg(ax, ay, bx, by, rest) {
+    var c = segClosest(ax, ay, bx, by), dx = ball.x - c.x, dy = ball.y - c.y, d = Math.hypot(dx, dy);
+    if (d > ball.r) return false;
+    if (d < 0.0001) { dx = 0; dy = -1; d = 1; }
+    var nx = dx / d, ny = dy / d;
+    ball.x = c.x + nx * ball.r; ball.y = c.y + ny * ball.r;
+    var vn = ball.vx * nx + ball.vy * ny;
+    if (vn < 0) { ball.vx -= (1 + rest) * vn * nx; ball.vy -= (1 + rest) * vn * ny; }
+    return true;
+  }
+  function hitOneWayGate() {
+    if (ball.y < 46 || ball.y > 140) return;
+    if (ball.x <= 296 && ball.x + ball.r > 296 && ball.vx > 0) {
+      ball.x = 296 - ball.r; ball.vx = -Math.abs(ball.vx) * 0.55; gateFlash = 0.25;
+      beep(310, 0.04, 'square', 0.03);
+    }
+  }
+  function hitSling(s) {
+    var c = segClosest(s.ax, s.ay, s.bx, s.by), dx = ball.x - c.x, dy = ball.y - c.y, d = Math.hypot(dx, dy);
+    if (d > ball.r + 1.5) return false;
+    if (d < 0.0001) { dx = 0; dy = -1; d = 1; }
+    var nx = dx / d, ny = dy / d;
+    ball.x = c.x + nx * (ball.r + 1.5); ball.y = c.y + ny * (ball.r + 1.5);
+    var vn = ball.vx * nx + ball.vy * ny;
+    if (vn < 0) { ball.vx -= 1.5 * vn * nx; ball.vy -= 1.5 * vn * ny; }
+    ball.vx += nx * 260; ball.vy += ny * 260 - 60;
+    var pts = 150 * mult; score += pts; s.flash = 0.22;
+    addRing(c.x, c.y, '#ff8e53', 26); addPopup(c.x, c.y - 10, '+' + pts, '#ffae70');
+    beep(420, 0.06, 'sawtooth', 0.05, 680); haptic(10);
+    return true;
+  }
+  function hitFlipper(f) {
+    var tipx = f.px + Math.cos(f.angle) * f.len, tipy = f.py + Math.sin(f.angle) * f.len;
+    var c = segClosest(f.px, f.py, tipx, tipy), dx = ball.x - c.x, dy = ball.y - c.y, d = Math.hypot(dx, dy), rad = ball.r + 3.2;
+    if (d > rad) return false;
+    if (d < 0.0001) { dx = 0; dy = -1; d = 1; }
+    var nx = dx / d, ny = dy / d;
+    ball.x = c.x + nx * rad; ball.y = c.y + ny * rad;
+    var rx = c.x - f.px, ry = c.y - f.py, relx = ball.vx + f.omega * ry, rely = ball.vy - f.omega * rx;
+    var vn = relx * nx + rely * ny;
+    if (vn < 0) { var e = f.on ? 1.15 : 0.34; ball.vx -= (1 + e) * vn * nx; ball.vy -= (1 + e) * vn * ny; }
+    return true;
+  }
+  function hitCircleObj(o, boost) {
+    var dx = ball.x - o.x, dy = ball.y - o.y, d = Math.hypot(dx, dy), rad = ball.r + o.r;
+    if (d > rad) return null;
+    if (d < 0.0001) { dx = 0; dy = -1; d = 1; }
+    var nx = dx / d, ny = dy / d;
+    ball.x = o.x + nx * rad; ball.y = o.y + ny * rad;
+    var vn = ball.vx * nx + ball.vy * ny;
+    if (vn < 0) { ball.vx -= 1.3 * vn * nx; ball.vy -= 1.3 * vn * ny; }
+    ball.vx += nx * boost; ball.vy += ny * boost;
+    return true;
+  }
+
+  function resetBall() { ball.x = 319; ball.y = 586; ball.vx = 0; ball.vy = 0; state = 'ready'; pull = 0; stuckT = 0; trail.length = 0; }
+  function restart() {
+    score = 0; lives = 3; mult = 1; newBest = false; paused = false;
+    for (var i = 0; i < targets.length; i++) targets[i].lit = false;
+    rings.length = 0; popups.length = 0; resetBall();
+  }
+  function saveBest() {
+    if (score <= best) return;
+    best = score; newBest = true;
+    try { localStorage.setItem(BEST_KEY, String(best)); } catch (e) {}
+  }
+  function lose() {
+    lives--; mult = 1; beep(240, 0.22, 'sawtooth', 0.07, 95);
+    if (lives <= 0) { lives = 0; state = 'over'; saveBest(); } else resetBall();
+  }
+  function launch() {
+    if (state !== 'ready') return;
+    ball.vx = (Math.random() - 0.5) * 24;
+    ball.vy = -(LAUNCH_MIN + pull * (LAUNCH_MAX - LAUNCH_MIN));
+    state = 'play'; pull = 0; stuckT = 0;
+    beep(220, 0.12, 'triangle', 0.08, 540);
+  }
+
+  function stepFlipper(f, h) {
+    if (f.on && !f._prevOn) beep(190, 0.035, 'square', 0.03, 120);
+    f._prevOn = f.on;
+    var target = f.on ? f.act : f.rest, max = (f.on ? 32 : 15) * h, d = target - f.angle;
+    var nd = Math.abs(d) < max ? d : (d > 0 ? max : -max);
+    f.omega = nd / h; f.angle += nd;
+  }
+
+  function update(dt) {
+    if (paused) return;
+    if (state === 'ready') { ball.x = 319; ball.y = 586 + pull * 18; }
+    var sp0 = Math.hypot(ball.vx, ball.vy), steps = 3;
+    if (state === 'play') steps = Math.max(2, Math.min(SUB_MAX, Math.ceil((sp0 * dt) / STEP_PX)));
+    var h = dt / steps;
+
+    for (var i = 0; i < steps; i++) {
+      stepFlipper(L, h); stepFlipper(R, h);
+      if (state !== 'play') continue;
+      ball.vy += G * h; ball.vx *= 0.9992; ball.vy *= 0.9992;
+      var sp = Math.hypot(ball.vx, ball.vy);
+      if (sp > MAXV) { ball.vx *= MAXV / sp; ball.vy *= MAXV / sp; }
+      ball.x += ball.vx * h; ball.y += ball.vy * h;
+
+      for (var w = 0; w < walls.length; w++) hitSeg(walls[w][0], walls[w][1], walls[w][2], walls[w][3], REST_WALL);
+      hitOneWayGate();
+      for (var s = 0; s < slings.length; s++) hitSling(slings[s]);
+      hitFlipper(L); hitFlipper(R);
+      for (var w2 = 0; w2 < walls.length; w2++) hitSeg(walls[w2][0], walls[w2][1], walls[w2][2], walls[w2][3], 0.15);
+
+      for (var b = 0; b < bumpers.length; b++) {
+        var bp = bumpers[b];
+        if (hitCircleObj(bp, 310)) {
+          var pts = 100 * mult; score += pts; bp.flash = 0.25;
+          addRing(bp.x, bp.y, '#7fd4ff', bp.r + 22); addPopup(bp.x, bp.y - bp.r - 4, '+' + pts, '#9ee6ff');
+          beep(560, 0.07, 'triangle', 0.07, 840); haptic(12);
+        }
+      }
+      for (var t = 0; t < targets.length; t++) {
+        var tg = targets[t];
+        if (hitCircleObj(tg, 170)) {
+          if (!tg.lit) {
+            tg.lit = true; var tpts = 500 * mult; score += tpts;
+            addRing(tg.x, tg.y, '#ffd45e', 26); addPopup(tg.x, tg.y - 10, '+' + tpts, '#ffd45e');
+            beep(740, 0.09, 'sine', 0.07, 1020);
+            if (targets.every(function (x) { return x.lit; })) {
+              if (mult < 4) mult++;
+              var bonus = 1000 * mult; score += bonus;
+              targets.forEach(function (x) { x.lit = false; });
+              addPopup(157, 138, mult + 'x 倍率! +' + bonus, '#ff77e9');
+              beep(880, 0.14, 'triangle', 0.09, 1320); haptic(20);
+            }
+          } else { score += 50 * mult; beep(620, 0.04, 'sine', 0.04); }
+        }
+      }
+      if (ball.y > 622) { lose(); break; }
+    }
+
+    if (state === 'play') {
+      trail.push({ x: ball.x, y: ball.y }); if (trail.length > 8) trail.shift();
+      if (Math.hypot(ball.vx, ball.vy) < 22) stuckT += dt; else stuckT = 0;
+      if (stuckT > 1.5) { ball.vx += (Math.random() - 0.5) * 220; ball.vy -= 190; stuckT = 0; }
+    }
+    bumpers.forEach(function (x) { if (x.flash > 0) x.flash -= dt; });
+    slings.forEach(function (x) { if (x.flash > 0) x.flash -= dt; });
+    if (gateFlash > 0) gateFlash -= dt;
+    for (var r = rings.length - 1; r >= 0; r--) { rings[r].r += 85 * dt; rings[r].alpha -= 2.4 * dt; if (rings[r].alpha <= 0) rings.splice(r, 1); }
+    for (var p = popups.length - 1; p >= 0; p--) { popups[p].y -= 28 * dt; popups[p].life -= dt; if (popups[p].life <= 0) popups.splice(p, 1); }
+    var txt = '分数 ' + score + ' · 最高 ' + best + ' · 球 ' + lives + ' · ' + mult + 'x';
+    if (hudTextEl.textContent !== txt) hudTextEl.textContent = txt;
+  }
+
+  function roundRect(c, x, y, w, h, r) {
+    c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  }
+
+  function buildStaticBg() {
+    bgCanvas.width = cv.width; bgCanvas.height = cv.height;
+    var c = bgCtx; c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.fillStyle = '#05070f'; c.fillRect(0, 0, cv.width / dpr, cv.height / dpr);
+    c.save(); c.translate(ox, oy); c.scale(scale, scale);
+    var g = c.createLinearGradient(0, 38, 0, 620);
+    g.addColorStop(0, '#09152b'); g.addColorStop(0.55, '#0d1f42'); g.addColorStop(1, '#071124');
+    c.fillStyle = g; roundRect(c, 12, 38, 336, 578, 16); c.fill();
+    c.beginPath(); c.arc(157, 372, 46, 0, Math.PI * 2); c.strokeStyle = 'rgba(70,140,255,.12)'; c.lineWidth = 2; c.stroke();
+    c.lineWidth = 2.5; c.strokeStyle = 'rgba(65,130,235,.78)'; c.shadowColor = '#2a6bd6'; c.shadowBlur = 14;
+    roundRect(c, 12, 38, 336, 578, 16); c.stroke(); c.shadowBlur = 0;
+    c.lineWidth = 3; c.lineCap = 'round'; c.strokeStyle = 'rgba(155,205,255,.34)';
+    for (var i = 0; i < walls.length; i++) { c.beginPath(); c.moveTo(walls[i][0], walls[i][1]); c.lineTo(walls[i][2], walls[i][3]); c.stroke(); }
+    c.strokeStyle = 'rgba(255,160,100,.22)'; c.lineWidth = 1.5;
+    for (var y = 550; y <= 600; y += 10) { c.beginPath(); c.moveTo(304, y); c.lineTo(310, y); c.stroke(); }
+    c.restore(); bgDirty = false;
+  }
+
+  function drawFlipper(f, color) {
+    var tipx = f.px + Math.cos(f.angle) * f.len, tipy = f.py + Math.sin(f.angle) * f.len;
+    ctx.lineCap = 'round'; ctx.lineWidth = 9.5; ctx.strokeStyle = color; ctx.shadowColor = color; ctx.shadowBlur = 12;
+    ctx.beginPath(); ctx.moveTo(f.px, f.py); ctx.lineTo(tipx, tipy); ctx.stroke(); ctx.shadowBlur = 0;
+    ctx.beginPath(); ctx.arc(f.px, f.py, 4.5, 0, Math.PI * 2); ctx.fillStyle = '#ffe0cf'; ctx.fill();
+  }
+
+  function render() {
+    if (bgDirty) buildStaticBg();
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(bgCanvas, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.save(); ctx.translate(ox, oy); ctx.scale(scale, scale);
+
+    ctx.save(); ctx.setLineDash([4, 4]); ctx.lineWidth = 2;
+    ctx.strokeStyle = gateFlash > 0 ? '#7df9ff' : 'rgba(100,220,255,.32)';
+    ctx.beginPath(); ctx.moveTo(296, 48); ctx.lineTo(296, 138); ctx.stroke(); ctx.restore();
+
+    slings.forEach(function (sg) {
+      ctx.lineWidth = 3.5; ctx.lineCap = 'round'; ctx.strokeStyle = sg.flash > 0 ? '#fff0d6' : '#ff8a4c';
+      if (sg.flash > 0) { ctx.shadowColor = '#ff7a33'; ctx.shadowBlur = 14; }
+      ctx.beginPath(); ctx.moveTo(sg.ax, sg.ay); ctx.lineTo(sg.bx, sg.by); ctx.stroke(); ctx.shadowBlur = 0;
+    });
+
+    targets.forEach(function (tg) {
+      ctx.beginPath(); ctx.arc(tg.x, tg.y, tg.r, 0, Math.PI * 2);
+      ctx.fillStyle = tg.lit ? '#ffd45e' : 'rgba(255,212,94,.22)';
+      if (tg.lit) { ctx.shadowColor = '#ffbb33'; ctx.shadowBlur = 14; }
+      ctx.fill(); ctx.shadowBlur = 0; ctx.lineWidth = 1.5; ctx.strokeStyle = tg.lit ? '#fff2bd' : 'rgba(255,212,94,.55)'; ctx.stroke();
+    });
+
+    bumpers.forEach(function (bp) {
+      var hot = bp.flash > 0, rg = ctx.createRadialGradient(bp.x - 4, bp.y - 6, 2, bp.x, bp.y, bp.r);
+      rg.addColorStop(0, hot ? '#ffffff' : '#8fe3ff'); rg.addColorStop(0.6, hot ? '#66c8ff' : '#2b86c9'); rg.addColorStop(1, '#0d3350');
+      ctx.beginPath(); ctx.arc(bp.x, bp.y, bp.r, 0, Math.PI * 2); ctx.fillStyle = rg;
+      ctx.shadowColor = hot ? '#7fd4ff' : '#1660a0'; ctx.shadowBlur = hot ? 20 : 8; ctx.fill(); ctx.shadowBlur = 0;
+      ctx.beginPath(); ctx.arc(bp.x, bp.y, bp.r - 6, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(220,245,255,.55)'; ctx.lineWidth = 1.5; ctx.stroke();
+    });
+
+    rings.forEach(function (rg) {
+      ctx.beginPath(); ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2); ctx.strokeStyle = rg.color;
+      ctx.globalAlpha = Math.max(0, rg.alpha); ctx.lineWidth = 2; ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+
+    var py = 598 + pull * 18;
+    ctx.fillStyle = 'rgba(255,140,80,.88)'; roundRect(ctx, 308, py, 22, 24, 6); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,210,165,.9)'; ctx.lineWidth = 1.5; roundRect(ctx, 308, py, 22, 24, 6); ctx.stroke();
+
+    drawFlipper(L, '#ff7a45'); drawFlipper(R, '#ff7a45');
+
+    if (state === 'play' && trail.length > 1) {
+      for (var tr = 0; tr < trail.length; tr++) {
+        var frac = (tr + 1) / trail.length;
+        ctx.beginPath(); ctx.arc(trail[tr].x, trail[tr].y, ball.r * frac * 0.72, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(130,200,255,' + (frac * 0.18).toFixed(3) + ')'; ctx.fill();
+      }
+    }
+    var bg = ctx.createRadialGradient(ball.x - 2.5, ball.y - 3, 1, ball.x, ball.y, ball.r);
+    bg.addColorStop(0, '#ffffff'); bg.addColorStop(0.55, '#cfe4ff'); bg.addColorStop(1, '#5e82ab');
+    ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fillStyle = bg;
+    ctx.shadowColor = 'rgba(180,220,255,.85)'; ctx.shadowBlur = 10; ctx.fill(); ctx.shadowBlur = 0;
+
+    ctx.textAlign = 'center'; ctx.font = '700 12px system-ui,sans-serif';
+    popups.forEach(function (pp) {
+      ctx.globalAlpha = Math.max(0, pp.life / pp.maxLife); ctx.fillStyle = pp.color; ctx.fillText(pp.text, pp.x, pp.y);
+    });
+    ctx.globalAlpha = 1;
+
+    if (paused && state === 'play') {
+      ctx.fillStyle = 'rgba(3,7,15,.72)'; roundRect(ctx, 12, 38, 336, 578, 16); ctx.fill();
+      ctx.textAlign = 'center'; ctx.fillStyle = '#bfe0ff'; ctx.font = '600 22px system-ui,sans-serif'; ctx.fillText('已暂停', 180, 300);
+      ctx.font = '13px system-ui,sans-serif'; ctx.fillStyle = '#7ea6d6'; ctx.fillText('点一下屏幕继续', 180, 334);
+    }
+    if (state === 'over') {
+      ctx.fillStyle = 'rgba(3,7,15,.8)'; roundRect(ctx, 12, 38, 336, 578, 16); ctx.fill();
+      ctx.textAlign = 'center'; ctx.fillStyle = '#bfe0ff'; ctx.font = '600 26px system-ui,sans-serif'; ctx.fillText('游戏结束', 180, 276);
+      ctx.font = '600 18px system-ui,sans-serif'; ctx.fillStyle = '#8fb8e6'; ctx.fillText('得分 ' + score, 180, 314);
+      ctx.font = '600 15px system-ui,sans-serif'; ctx.fillStyle = '#ffd45e'; ctx.fillText(newBest ? '新纪录！最高 ' + best : '最高分 ' + best, 180, 344);
+      ctx.font = '13px system-ui,sans-serif'; ctx.fillStyle = '#6c93bf'; ctx.fillText('点一下屏幕重新开始', 180, 382);
+    }
+    ctx.restore();
+  }
+
+  layout();
+  var last = 0;
+  function frame(ts) {
+    if (!last) last = ts;
+    var dt = Math.max(0.001, Math.min(0.05, (ts - last) / 1000));
+    last = ts; update(dt); render(); requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  var touchRole = {}, keyL = false, keyR = false;
+  function syncFlippers() {
+    var tl = false, tr = false;
+    for (var id in touchRole) { if (touchRole[id] === 'L') tl = true; else if (touchRole[id] === 'R') tr = true; }
+    L.on = tl || keyL; R.on = tr || keyR;
+  }
+  function toWorld(cx, cy) { return { x: (cx - ox) / scale, y: (cy - oy) / scale }; }
+  function onStart(t) {
+    unlockAudio();
+    if (paused && state === 'play') { paused = false; return; }
+    if (state === 'over') { restart(); return; }
+    var p = toWorld(t.clientX, t.clientY);
+    if (p.x > 292 && p.y > H * 0.72) { touchRole[t.identifier] = 'plunger'; pullStart = t.clientY; pull = 0; }
+    else if (p.x < W / 2) touchRole[t.identifier] = 'L';
+    else touchRole[t.identifier] = 'R';
+    syncFlippers();
+  }
+  function onMove(t) {
+    if (touchRole[t.identifier] === 'plunger') pull = Math.max(0, Math.min(1, (t.clientY - pullStart) / 100));
+  }
+  function onEnd(t) {
+    if (touchRole[t.identifier] === 'plunger') { if (state === 'ready') { if (pull < 0.06) pull = 0.35; launch(); } pull = 0; }
+    delete touchRole[t.identifier]; syncFlippers();
+  }
+
+  cv.addEventListener('touchstart', function (e) { e.preventDefault(); for (var i = 0; i < e.changedTouches.length; i++) onStart(e.changedTouches[i]); }, { passive: false });
+  cv.addEventListener('touchmove', function (e) { e.preventDefault(); for (var i = 0; i < e.changedTouches.length; i++) onMove(e.changedTouches[i]); }, { passive: false });
+  cv.addEventListener('touchend', function (e) { e.preventDefault(); for (var i = 0; i < e.changedTouches.length; i++) onEnd(e.changedTouches[i]); }, { passive: false });
+  cv.addEventListener('touchcancel', function (e) { for (var i = 0; i < e.changedTouches.length; i++) onEnd(e.changedTouches[i]); });
+  cv.addEventListener('mousedown', function (e) { onStart({ clientX: e.clientX, clientY: e.clientY, identifier: 'mouse' }); });
+  cv.addEventListener('mousemove', function (e) { onMove({ clientX: e.clientX, clientY: e.clientY, identifier: 'mouse' }); });
+  window.addEventListener('mouseup', function (e) { onEnd({ clientX: e.clientX, clientY: e.clientY, identifier: 'mouse' }); });
+  window.addEventListener('keydown', function (e) {
+    unlockAudio(); var k = e.key.toLowerCase();
+    if (e.key === 'ArrowLeft' || k === 'a') { e.preventDefault(); keyL = true; syncFlippers(); }
+    if (e.key === 'ArrowRight' || k === 'd') { e.preventDefault(); keyR = true; syncFlippers(); }
+    if (e.key === ' ' || e.key === 'ArrowUp' || e.key === 'Enter') {
+      e.preventDefault();
+      if (paused && state === 'play') { paused = false; return; }
+      if (state === 'over') restart(); else if (state === 'ready') { pull = 0.72; launch(); }
+    }
+    if (state === 'over' && k === 'r') restart();
+  });
+  window.addEventListener('keyup', function (e) {
+    var k = e.key.toLowerCase();
+    if (e.key === 'ArrowLeft' || k === 'a') { keyL = false; syncFlippers(); }
+    if (e.key === 'ArrowRight' || k === 'd') { keyR = false; syncFlippers(); }
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && state === 'play') { paused = true; touchRole = {}; keyL = false; keyR = false; syncFlippers(); }
+  });
+  setTimeout(function () { tipEl.style.opacity = '0'; }, 7000);
+})();
+</script>
+</body>
+</html>
