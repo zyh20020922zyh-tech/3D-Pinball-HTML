@@ -164,6 +164,7 @@ h3{font-size:14px;margin:18px 0 9px;color:#d6eaff}
 @media(max-width:360px){#game{column-gap:4px;padding-inline:max(5px,env(safe-area-inset-left)) max(5px,env(safe-area-inset-right))}#tools{gap:2px}#tools button{width:39px}#sheet .inner{padding-inline:10px}}
 @media(max-height:370px) and (orientation:landscape){#game .side{gap:4px}#tools button{width:36px;height:36px}#tip,#zones{display:none}#game .panel{padding:5px}}
 #sheet .opt input:is(#sound,#music,#volume,#musicVol):disabled{opacity:.48;cursor:not-allowed}
+html:is([lang=es],[lang=fr],[lang=de],[lang=it],[lang=pt-BR]) #sheet .opt>span{min-width:0;overflow-wrap:anywhere}html:is([lang=es],[lang=fr],[lang=de],[lang=it],[lang=pt-BR]) #sheet .opt input{flex-shrink:0;max-width:48%}html:is([lang=es],[lang=fr],[lang=de],[lang=it],[lang=pt-BR]) #job{min-width:0;overflow-wrap:anywhere}
 </style></head><body>
 <main id="game">
 <aside class="side" id="left">
@@ -244,168 +245,169 @@ h3{font-size:14px;margin:18px 0 9px;color:#d6eaff}
 (()=>{
 if(!document.getElementById('cv').getContext('2d')){document.body.textContent='此浏览器不支持 Canvas 2D · Canvas 2D unavailable';return}
   const $=id=>document.getElementById(id),cv=$('cv'),ctx=cv.getContext('2d'),sheet=$('sheet'),game=$('game');
-  const loc=['zh-CN','zh-TW','en','ja','ko'], lex={};
-  const rows=`title|3D 弹球|3D 彈珠檯|3D Pinball|3D ピンボール|3D 핀볼
-score|分数|分數|Score|スコア|점수
-best|最高|最高|Best|ベスト|최고
-balls|剩余球|剩餘球|Balls|残り球|남은 공
-combo|连击|連擊|Combo|コンボ|콤보
-energy|能量|能量|Energy|エナジー|에너지
-fever|狂热|狂熱|Fever|フィーバー|피버
-mission|当前任务|目前任務|Mission|ミッション|미션
-guide|玩法|玩法|How to play|遊び方|게임 방법
-lights|点亮 3 盏金灯提升倍率；击中亮起的菱形领取奖励。|點亮 3 盞金燈提升倍率；擊中亮起的菱形領取獎勵。|Light all 3 gold targets for a multiplier. Hit the glowing diamond for a bonus.|金のライトを3個点灯で倍率アップ。光るダイヤに当ててボーナス。|금빛 표적 3개를 켜면 배율이 오릅니다. 빛나는 다이아를 맞혀 보너스를 받으세요.
-keys|← → 或 A / D 控制挡板，空格键蓄力，松开发射。P / Esc 暂停。|← → 或 A / D 控制擋板，空白鍵蓄力，鬆開發射。P / Esc 暫停。|← → or A / D flip. Hold Space to charge, release to launch. P / Esc pauses.|← → または A / D で操作。スペース長押しで溜め、離して発射。P / Esc で一時停止。|← → 또는 A / D 조작. 스페이스바를 누른 후 놓으면 발사. P / Esc 일시정지.
-touch|按左右半屏控制挡板。轻点、长按或下拉橙色发射杆，松开发射。|按左右半螢幕控制擋板。輕點、長按或下拉橘色發射桿，鬆開發射。|Tap either half to flip. Tap, hold or pull the orange plunger and release to launch.|左右の画面で操作。オレンジのレバーをタップ、長押し、または引いて離すと発射。|화면 양쪽을 눌러 조작하세요. 주황색 레버를 탭하거나 누른 채 아래로 당겼다가 놓으세요.
-tipT|轻点或按住右下发射杆，松开发射|輕點或按住右下發射桿，鬆開發射|Tap or hold the plunger · Release to launch|右下を長押し、離して発射|오른쪽 아래를 누른 후 놓아 발사
-tipK|空格蓄力 · 松开发射|空白鍵蓄力 · 鬆開發射|Hold Space · Release to launch|スペース長押し → 離して発射|스페이스바를 눌렀다 놓아 발사
-playT|按住左 / 右半屏控制挡板|按住左 / 右半螢幕控制擋板|Hold either half to flip|画面の左右を押して操作|화면 왼쪽 / 오른쪽을 눌러 조작
-playK|← → / A D 挡板 · P 暂停|← → / A D 擋板 · P 暫停|← → / A D to flip · P to pause|← → / A D 操作 · P 一時停止|← → / A D 조작 · P 일시정지
-rules|入场前回落不扣球。每球首次入场有 5 秒救球保护。1.5 秒内连续命中可连击；能量满时狂热 15 秒，得分翻倍。完成一轮金灯可激活菱形。|入場前回落不扣球。每球首次入場有 5 秒救球保護。1.5 秒內連續命中可連擊；能量滿時狂熱 15 秒，得分翻倍。完成一輪金燈可啟動菱形。|A failed launch costs no ball. Each new ball gets a 5 s save. Chain hits within 1.5 s. Full energy grants 15 s of double points. A set of gold lights activates the diamond.|発射失敗は球を消費しません。新しい球は最初の5秒間保護。1.5秒以内の連続ヒットでコンボ。エネルギー満タンで15秒間得点2倍。金ライト一周でダイヤが有効。|발사 실패 시 공은 유지됩니다. 새 공은 첫 5초 보호됩니다. 1.5초 안에 연속으로 맞히면 콤보. 에너지가 차면 15초간 점수 2배. 금빛 표적을 모두 켜면 다이아가 활성화됩니다.
-pause|暂停与设置|暫停與設定|Pause & settings|一時停止・設定|일시정지 및 설정
-paused|已暂停|已暫停|Paused|一時停止中|일시정지
-resume|继续|繼續|Resume|再開|계속
-restart|重新开始|重新開始|Restart|やり直す|다시 시작
-over|游戏结束|遊戲結束|Game over|ゲーム終了|게임 종료
-again|再玩一局|再玩一局|Play again|もう一度|한 판 더
-new|新纪录！|新紀錄！|New best!|新記録！|신기록!
-lang|语言|語言|Language|言語|언어
-auto|自动|自動|Auto|自動|자동
-difficulty|难度|難度|Difficulty|難易度|난이도
-next|难度从新一局生效，各难度独立记录最高分。|難度從新一局生效，各難度獨立記錄最高分。|Changes apply next game. Each difficulty has its own best.|次のゲームから適用。最高点は難易度別です。|다음 게임부터 적용되며 최고 점수는 난이도별로 기록됩니다.
-easy|休闲 · 5 球|休閒 · 5 球|Easy · 5|かんたん · 5|쉬움 · 5
-normal|标准 · 3 球|標準 · 3 球|Normal · 3|ふつう · 3|보통 · 3
-hard|挑战 · 3 球|挑戰 · 3 球|Hard · 3|難しい · 3|어려움 · 3
-expert|专家 · 3 球|專家 · 3 球|Expert · 3|達人 · 3|전문가 · 3
-quality|画质|畫質|Graphics|画質|화질
-eco|省电|省電|Eco|省電力|절전
-standard|标准|標準|Standard|標準|표준
-hd|高清|高畫質|High|高画質|고화질
-muteAll|全部静音|全部靜音|Mute all|すべてミュート|전체 음소거
-unmuteAll|取消静音|取消靜音|Unmute|ミュート解除|음소거 해제
-sound|音效|音效|Sound|サウンド|효과음
-volume|音量|音量|Volume|音量|음량
-vibrate|震动反馈|震動回饋|Vibration|振動|진동
-controls|操作提示|操作提示|Control hints|操作ヒント|조작 힌트
-reduce|减少动态效果|減少動態效果|Reduced motion|動きを減らす|모션 줄이기
-career|累计统计|累計統計|Career|通算記録|누적 기록
-games|开局次数|開局次數|Games started|プレイ回数|시작한 게임
-total|累计得分|累計得分|All points|累計スコア|총 점수
-longest|最长连击|最長連擊|Best combo|最高コンボ|최고 콤보
-time|最长单球|最長單球|Longest ball|最長時間|최장 시간
-sets|金灯完成次数|金燈完成次數|Light sets|ライト達成|표적 세트
-single|最高单球分|最高單球分|Best ball|1球最高点|공 최고 점수
-quickStart|快速上手|快速入門|Quick start|遊び方|빠른 시작
-skipTour|跳过|跳過|Skip|スキップ|건너뛰기
-goPlay|开始游戏|開始遊戲|Play|プレイ|시작
-undoSave|恢复覆盖前的存档|還原覆寫前的存檔|Restore previous save|上書き前のデータに戻す|덮어쓰기 전 저장 복원
-frameCap|渲染帧率上限|畫面更新率上限|Render frame limit|描画上限|렌더링 제한
-nativeFPS|跟随屏幕|跟隨螢幕|Display rate|画面に合わせる|화면 주사율
-fps30|30 FPS|30 FPS|30 FPS|30 FPS|30 FPS
-fps45|45 FPS|45 FPS|45 FPS|45 FPS|45 FPS
-fps60|60 FPS|60 FPS|60 FPS|60 FPS|60 FPS
-warn|本地存储异常，成绩和设置可能丢失。请在关闭页面前导出存档。|本機儲存異常，成績和設定可能遺失。關閉前請匯出存檔。|Storage error. Scores and settings may be lost. Export before closing.|保存エラー。記録や設定が失われる可能性があります。閉じる前に書き出してください。|저장 오류입니다. 점수와 설정이 사라질 수 있으니 닫기 전에 내보내세요.
-noSnapshot|无法备份，已取消覆盖。请先导出存档并检查存储空间。|無法備份，已取消覆寫。請先匯出存檔並檢查儲存空間。|Backup failed. No changes made. Export and check storage.|バックアップできないため変更を中止しました。空き容量を確認してください。|백업 실패로 변경을 취소했습니다. 저장 공간을 확인하세요.
-job0|命中 3 个不同撞柱|命中 3 個不同撞柱|Hit 3 different bumpers|別々のバンパー3個|다른 범퍼 3개 맞히기
-job1|点亮全部金灯|點亮全部金燈|Light all targets|全ライト点灯|모든 표적 켜기
-job2|达成 5 连击|達成 5 連擊|Reach a 5-hit combo|5コンボ達成|5콤보 달성
-job3|单球坚持 30 秒|單球堅持 30 秒|Survive 30 s|30秒間キープ|30초 생존
-job4|单球得 10,000 分|單球得 10,000 分|10,000 in one ball|1球で10,000点|공 하나로 10,000점
-job5|达成 10 连击|達成 10 連擊|Reach a 10-hit combo|10コンボ達成|10콤보 달성
-extra|奖励一球|獎勵一球|Extra ball|追加ボール|추가 공
-save|救球保护|救球保護|Ball save|ボール保護|공 보호
-saved|救球成功|救球成功|Ball saved|セーブ成功|공 세이브
-retry|请重新发射|請重新發射|Launch again|再発射|다시 발사
-lost|准备下一球|準備下一球|Next ball|次の球|다음 공
-slow|慢动作|慢動作|Slow motion|スロー|슬로 모션
-double|双倍得分|雙倍得分|Double score|得点2倍|점수 2배
-mega|强化撞柱|強化撞柱|Mega bumpers|バンパー強化|범퍼 강화
-jackpot|大奖|大獎|Jackpot|大当たり|잭팟
-charge|蓄力|蓄力|Charge|パワー|파워
-mode|玩法模式|玩法模式|Mode|モード|모드
-arcade|经典街机|經典街機|Arcade|アーケード|아케이드
-blitz|90 秒冲刺|90 秒衝刺|90 s rush|90秒ラッシュ|90초 러시
-survival|无尽升压|無盡升壓|Endless surge|エンドレス|무한 가속
-practice|自由练习|自由練習|Practice|練習|연습
-daily|每日挑战|每日挑戰|Daily circuit|デイリー|일일 도전
-layout|球台|球檯|Table|テーブル|테이블
-classic|01 · 电路|01 · 電路|01 · Circuit|01 · 回路|01 · 회로
-orbit|02 · 轨道|02 · 軌道|02 · Orbit|02 · 軌道|02 · 궤도
-prism|03 · 棱镜|03 · 稜鏡|03 · Prism|03 · プリズム|03 · 프리즘
-theme|灯光主题|燈光主題|Lighting|ライト|조명
-ice|冰川|冰川|Glacier|氷河|빙하
-neon|霓虹都市|霓虹都市|Neon city|ネオン|네온
-solar|太阳风暴|太陽風暴|Solar flare|太陽嵐|태양 폭풍
-mint|翡翠核心|翡翠核心|Emerald|翡翠|에메랄드
-void|暗物质|暗物質|Dark matter|暗黒物質|암흑 물질
-retro|复古街机|復古街機|Retro|レトロ|레트로
-multi|多球模式|多球模式|Multiball|マルチボール|멀티볼
-skill|技巧发射|技巧發射|Skill shot|スキルショット|스킬 샷
-skillHit|技巧命中|技巧命中|Skill hit|スキル成功|스킬 성공
-perfect|完美发射|完美發射|Perfect shot|パーフェクト|완벽 발사
-portal|隐藏通道|隱藏通道|Secret passage|隠し通路|숨은 통로
-super|超级大奖|超級大獎|Super jackpot|超大当たり|슈퍼 잭팟
-extend|狂热续时|狂熱續時|Fever extended|延長|피버 연장
-music|电子配乐|電子配樂|Synth music|電子音楽|전자 음악
-musicVol|配乐音量|配樂音量|Music level|音楽音量|음악 볼륨
-assist|挡板区轨迹预测|擋板區軌跡預測|Flipper trajectory preview|フリッパー付近の軌道予測|플리퍼 궤적 예측
-south|左侧发射键|左側發射鍵|Left launch key|左発射キー|왼쪽 발사
-pad|显示独立发射键|顯示獨立發射鍵|Launch button|発射ボタン|발사 버튼
-sensitivity|下拉灵敏度|下拉靈敏度|Pull sensitivity|感度|당김 감도
-full|切换全屏|切換全螢幕|Toggle fullscreen|全画面|전체 화면
-features|本局规则|本局規則|Live rules|ルール|현재 규칙
-live|即时生效。关闭多球后不再生成新球，场上的球继续；关闭技巧发射会取消当前挑战，开启后从下次发射生效。|即時生效。關閉多球不移除場上的球；技巧關閉即取消，開啟後下次發射生效。|Live switches. Existing balls stay in play. Skill off cancels the attempt; turning it on arms the next launch.|即時変更。既存の球は残ります。スキルをオフで中止、オンで次の発射から。|기존 공은 유지됩니다. 스킬을 끄면 시도가 취소되며 켜면 다음 발사부터 적용됩니다.
-next2|模式、难度和球台下局生效。每日挑战按本地日期固定球台和随机种子，统一普通难度，开启多球与技巧，关闭轨迹预测。|模式、難度和球檯下局生效。每日挑戰依本機日期固定球檯與種子，普通難度，開啟多球與技巧，關閉軌跡預測。|Mode, difficulty and table apply next game. Daily uses local date for table and seed: Normal, multiball and skill on, preview off.|モード・難易度・台は次のゲームから。デイリーは現地日付で台とシードを固定。標準、マルチとスキル有効、軌道予測なし。|모드·난이도·테이블은 다음 게임부터 적용됩니다. 일일 도전은 현지 날짜별 테이블과 시드 고정, 보통 난이도, 멀티볼·스킬 켜짐, 궤적 예측 꺼짐.
-extraRules|慢动作任务自带 8 秒慢动作；技巧或慢动作超时未达标则换任务。无尽模式重力封顶后，球速上限和弹射力度渐增，连击时间缩短。预测线假设保持当前挡板操作。|慢動作任務附 8 秒慢動作；技巧或慢動作逾時未完成則更換任務。無盡模式重力封頂後提高球速上限和彈射力，縮短連擊時間。預測線假設擋板操作不變。|Slow missions grant 8 s of slow motion. Missed skill and slow missions rotate on timeout. After the gravity cap, Endless raises speed limits and kicks and shortens combos. Preview assumes unchanged controls.|スロー任務は8秒付き。スキル・スローは時間切れで交代。無限は重力上限後も最高速と反発力が上がり、コンボ猶予が短縮。予測は操作を維持した場合。|슬로우 미션은 8초 제공. 스킬·슬로우 실패 시 임무 교체. 무한 모드는 중력 상한 이후 최고 속도와 반발력 증가, 콤보 시간 단축. 예측은 현재 입력 기준.
-more|多球：同一球集齐两轮、三轮金灯分别补至 2、3 球；20 连击或狂热中完成任务也能增球。全部落下才结算。亮灯后 12 秒内进入侧边绿门可传送。|多球：同球兩輪、三輪金燈補至 2、3 球；20 連擊或狂熱中完成任務也可增球。全落才結算。亮燈後 12 秒內可走側門。|Two/three sets on one life fill to 2/3 balls. Chain 20 or finish a fever mission for another. Only the last drain counts. Side portals open for 12 s after a set.|同一球で2/3周点灯で2/3球。20コンボかフィーバー中のミッションで追加。最後の球で終了。点灯後12秒間は側面の門へ。|한 생명에서 2/3세트로 2/3볼. 20콤보나 피버 중 미션으로 추가. 마지막 공만 차감. 점등 후 12초간 포털 개방.
-aim|技巧：蓄力 62–80% 入场得 1,000 分；入场后 3 秒内原球首次撞金灯另奖 1,000（精准 2,500，精准撞 3 号灯 5,000）。连续命中另加 5,000。|技巧：蓄力 62–80% 入場得 1,000；3 秒內原球撞金燈另獎 1,000（精準 2,500，精準撞 3 號 5,000）。連續命中另加 5,000。|62–80% power: +1,000 on entry. First gold hit within 3 s: +1,000, precise +2,500 or precise #3 +5,000. Streak +5,000.|62–80%で入場+1,000。3秒以内に金を打つと+1,000、精密+2,500、精密で③+5,000。連続+5,000。|62–80% 진입 +1,000. 3초 내 첫 금빛 표적 +1,000, 정밀 +2,500, 정밀 ③ +5,000. 연속 +5,000.
-rules2|入场失败不扣球。每球首次入场保护 / 连击间隔：|入場失敗不扣球。每球首次入場保護 / 連擊間隔：|Free failed launches. First-entry save / combo gap:|発射失敗は無料。保護 / コンボ間隔：|발사 실패 무료. 첫 진입 보호 / 콤보 간격:
-modes|能量满后狂热 15 秒，得分翻倍。冲刺只计球在场时间；无尽每次失球加速；练习不计成绩，开启多球时入场即三球。榜单仅计经典模式，按难度分组。|能量滿後狂熱 15 秒。衝刺只計在場時間；無盡失球加速；練習不計分，開啟多球時入場即三球。榜單僅計經典，按難度分組。|Full energy doubles points for 15 s. Rush counts live play. Endless speeds up on drains. Practice is untracked; multiball starts it with 3 balls. Top 10: Arcade by difficulty.|満タンで15秒得点2倍。ラッシュはプレイ中のみ。無限は失球で加速。練習は記録なし。マルチ有効なら練習は3球。順位は難易度別アーケード。|에너지 충전 시 15초간 2배. 러시는 플레이 시간만 집계. 무한은 실점 시 가속. 연습 기록 제외. 멀티볼 연습은 3볼로 시작. 순위는 난이도별 아케이드.
-finish|结束本局|結束本局|End run|終了|게임 종료
-replay|精彩回放 · 最长 8 秒|精彩回放 · 最長 8 秒|Highlights · up to 8 s|ハイライト · 最大8秒|하이라이트 · 최대 8초
-stop|返回结算|返回結算|Back to results|結果へ|결과로
-archive|记录与存档|紀錄與存檔|Records & saves|記録と保存|기록 및 저장
-rank|经典前十|經典前十|Arcade top 10|トップ10|톱 10
-awards|成就|成就|Achievements|実績|업적
-backup|导出存档|匯出存檔|Export save|書き出し|내보내기
-restore|导入存档|匯入存檔|Import save|読み込み|가져오기
-clear|清空记录|清空紀錄|Clear records|記録削除|기록 삭제
-defaults|恢复设置|恢復設定|Reset settings|設定リセット|설정 초기화
-confirm|确认操作？将放弃当前局并重新开始。|確認操作？將放棄當前局並重新開始。|Confirm? This discards the run and starts a new game.|現在のゲームを終了して続けますか？|현재 게임을 포기하고 진행할까요?
-bad|存档无效，未导入|存檔無效，未匯入|Invalid save. Not imported.|無効なデータ|잘못된 저장 파일
-quest|任务完成|任務完成|Missions|達成|미션 완료
-rescue|救球|救球|Saves|セーブ|세이브
-triple|三球同场|三球同場|Triple ball|3球|트리플 볼
-diamond|菱形|菱形|Diamond|ダイヤ|다이아
-hot|狂热次数|狂熱次數|Fevers|フィーバー|피버
-job3|再坚持 30 秒|再堅持 30 秒|Last 30 more seconds|あと30秒|30초 더 생존
-job4|再得 10,000 分|再得 10,000 分|Earn 10,000 more|さらに10,000点|10,000점 더 획득
-job6|命中撞柱 10 次|命中撞柱 10 次|10 bumper hits|バンパー10回|범퍼 10회
-job7|连撞左右柱|連撞左右柱|Alternate side bumpers|左右を交互に打つ|좌우 범퍼 연속
-job8|依次点亮 1→2→3|依次點亮 1→2→3|Light 1 → 2 → 3|順に 1 → 2 → 3|순서대로 1 → 2 → 3
-job9|达成 15 连击|達成 15 連擊|15-hit combo|15コンボ|15콤보
-job10|再坚持 60 秒|再堅持 60 秒|Last 60 more seconds|あと60秒|60초 더 생존
-job11|再得 30,000 分|再得 30,000 分|Earn 30,000 more|さらに30,000点|30,000점 더 획득
-job12|再激活 2 次狂热|再激活 2 次狂熱|Trigger fever twice|フィーバー2回|피버 2회
-job13|技巧发射成功|技巧發射成功|Land a skill shot|スキル成功|스킬 성공
-job14|领取 2 次菱形奖励|領取 2 次菱形獎勵|Claim 2 diamonds|ダイヤ2回|다이아 2회
-job15|慢动作中得 3,000 分|慢動作中得 3,000 分|3,000 in slow motion|スローで3,000点|슬로우 중 3,000점
-job16|完成 3 轮金灯|完成 3 輪金燈|Complete 3 sets|3周点灯|점등 3세트
-job17|狂热中 10 连击|狂熱中 10 連擊|10 combo in fever|フィーバーで10コンボ|피버 중 10콤보
-job18|触发弹射区 5 次|觸發彈射區 5 次|Hit 5 slings|スリング5回|슬링 5회
-job19|点亮 2 盏灯|點亮 2 盞燈|Light 2 targets|2個点灯|2개 점등
-job20|累计命中 12 次|累計命中 12 次|12 total hits|12回ヒット|12회 명중
-job21|多球中命中 4 次|多球中命中 4 次|4 multiball hits|マルチで4回|멀티볼 4회
-job22|领取菱形奖励|領取菱形獎勵|Claim a diamond|ダイヤを取る|다이아 획득
-job23|再坚持 15 秒|再堅持 15 秒|Last 15 more seconds|あと15秒|15초 더 생존`;
+  const loc=['zh-CN','zh-TW','en','ja','ko','es','fr','de','it','pt-BR'], lex={};
+  const rows=`title|3D 弹球|3D 彈珠檯|3D Pinball|3D ピンボール|3D 핀볼|Pinball 3D|Flipper 3D|3D-Flipper|Flipper 3D|Pinball 3D
+score|分数|分數|Score|スコア|점수|Puntuación|Score|Punkte|Punti|Pontos
+best|最高|最高|Best|ベスト|최고|Récord|Record|Rekord|Record|Recorde
+balls|剩余球|剩餘球|Balls|残り球|남은 공|Bolas|Billes|Kugeln|Palline|Bolas
+combo|连击|連擊|Combo|コンボ|콤보|Combo|Combo|Kombo|Combo|Combo
+energy|能量|能量|Energy|エナジー|에너지|Energía|Énergie|Energie|Energia|Energia
+fever|狂热|狂熱|Fever|フィーバー|피버|Fiebre|Frénésie|Fieber|Febbre|Febre
+mission|当前任务|目前任務|Mission|ミッション|미션|Misión|Mission|Aufgabe|Missione|Missão
+guide|玩法|玩法|How to play|遊び方|게임 방법|Cómo jugar|Comment jouer|Spielanleitung|Come giocare|Como jogar
+lights|点亮 3 盏金灯提升倍率；击中亮起的菱形领取奖励。|點亮 3 盞金燈提升倍率；擊中亮起的菱形領取獎勵。|Light all 3 gold targets for a multiplier. Hit the glowing diamond for a bonus.|金のライトを3個点灯で倍率アップ。光るダイヤに当ててボーナス。|금빛 표적 3개를 켜면 배율이 오릅니다. 빛나는 다이아를 맞혀 보너스를 받으세요.|Enciende las 3 luces doradas para subir el multiplicador. Golpea el diamante iluminado para obtener un premio.|Allumez les 3 cibles dorées pour augmenter le multiplicateur. Touchez le diamant allumé pour obtenir un bonus.|Triff alle 3 goldenen Ziele für einen höheren Multiplikator. Der leuchtende Diamant gibt einen Bonus.|Accendi i 3 bersagli dorati per aumentare il moltiplicatore. Colpisci il diamante acceso per un bonus.|Acenda os 3 alvos dourados para aumentar o multiplicador. Acerte o diamante aceso para ganhar um bônus.
+keys|← → 或 A / D 控制挡板，空格键蓄力，松开发射。P / Esc 暂停。|← → 或 A / D 控制擋板，空白鍵蓄力，鬆開發射。P / Esc 暫停。|← → or A / D flip. Hold Space to charge, release to launch. P / Esc pauses.|← → または A / D で操作。スペース長押しで溜め、離して発射。P / Esc で一時停止。|← → 또는 A / D 조작. 스페이스바를 누른 후 놓으면 발사. P / Esc 일시정지.|← → o A / D para las paletas. Mantén Espacio para cargar y suelta para lanzar. P o Esc para pausar.|← → ou A / D pour les batteurs. Maintenez Espace pour charger et relâchez pour lancer. P ou Échap pour mettre en pause.|← → oder A / D für die Flipper. Leertaste halten und zum Start loslassen. P oder Esc für Pause.|Usa ← → o A / D per le palette. Tieni premuta la barra spaziatrice e rilasciala per lanciare. P o Esc per la pausa.|Use ← → ou A / D para as palhetas. Segure a barra de espaço e solte para lançar. P ou Esc para pausar.
+touch|按左右半屏控制挡板。轻点、长按或下拉橙色发射杆，松开发射。|按左右半螢幕控制擋板。輕點、長按或下拉橘色發射桿，鬆開發射。|Tap either half to flip. Tap, hold or pull the orange plunger and release to launch.|左右の画面で操作。オレンジのレバーをタップ、長押し、または引いて離すと発射。|화면 양쪽을 눌러 조작하세요. 주황색 레버를 탭하거나 누른 채 아래로 당겼다가 놓으세요.|Toca cada mitad para accionar su paleta. Toca, mantén o tira del lanzador naranja y suelta para lanzar.|Touchez chaque moitié pour actionner son batteur. Touchez le lanceur orange, maintenez-le ou tirez-le, puis relâchez pour lancer.|Tippe links oder rechts für den jeweiligen Flipper. Tippe, halte oder ziehe den orangefarbenen Starter und lass ihn los.|Tocca la metà sinistra o destra per azionare la paletta. Tocca, tieni premuto o tira il lanciatore arancione e rilascia per lanciare.|Toque em cada metade para mover a palheta correspondente. Toque, segure ou puxe o lançador laranja e solte para lançar.
+tipT|轻点或按住右下发射杆，松开发射|輕點或按住右下發射桿，鬆開發射|Tap or hold the plunger · Release to launch|右下を長押し、離して発射|오른쪽 아래를 누른 후 놓아 발사|Toca o mantén el lanzador · Suelta para lanzar|Touchez ou maintenez le lanceur · Relâchez pour lancer|Starter halten · Zum Start loslassen|Tieni premuto il lanciatore · Rilascia per lanciare|Segure o lançador · Solte para lançar
+tipK|空格蓄力 · 松开发射|空白鍵蓄力 · 鬆開發射|Hold Space · Release to launch|スペース長押し → 離して発射|스페이스바를 눌렀다 놓아 발사|Mantén Espacio · Suelta para lanzar|Maintenez Espace · Relâchez pour lancer|Leertaste halten · Zum Start loslassen|Tieni premuto Spazio · Rilascia per lanciare|Segure Espaço · Solte para lançar
+playT|按住左 / 右半屏控制挡板|按住左 / 右半螢幕控制擋板|Hold either half to flip|画面の左右を押して操作|화면 왼쪽 / 오른쪽을 눌러 조작|Mantén pulsada una mitad para accionar su paleta|Maintenez une moitié pour actionner son batteur|Links oder rechts gedrückt halten|Tieni premuto a sinistra o a destra|Segure o lado esquerdo ou direito
+playK|← → / A D 挡板 · P 暂停|← → / A D 擋板 · P 暫停|← → / A D to flip · P to pause|← → / A D 操作 · P 一時停止|← → / A D 조작 · P 일시정지|← → / A D para las paletas · P para pausar|← → / A D pour les batteurs · P pour mettre en pause|← → / A D für Flipper · P für Pause|← → / A D per le palette · P per la pausa|← → / A D para as palhetas · P para pausar
+rules|入场前回落不扣球。每球首次入场有 5 秒救球保护。1.5 秒内连续命中可连击；能量满时狂热 15 秒，得分翻倍。完成一轮金灯可激活菱形。|入場前回落不扣球。每球首次入場有 5 秒救球保護。1.5 秒內連續命中可連擊；能量滿時狂熱 15 秒，得分翻倍。完成一輪金燈可啟動菱形。|A failed launch costs no ball. Each new ball gets a 5 s save. Chain hits within 1.5 s. Full energy grants 15 s of double points. A set of gold lights activates the diamond.|発射失敗は球を消費しません。新しい球は最初の5秒間保護。1.5秒以内の連続ヒットでコンボ。エネルギー満タンで15秒間得点2倍。金ライト一周でダイヤが有効。|발사 실패 시 공은 유지됩니다. 새 공은 첫 5초 보호됩니다. 1.5초 안에 연속으로 맞히면 콤보. 에너지가 차면 15초간 점수 2배. 금빛 표적을 모두 켜면 다이아가 활성화됩니다.|Un lanzamiento fallido no cuesta una bola. La protección y el intervalo de combo dependen de la dificultad. Con la energía llena, los puntos se duplican durante 15 s. Una serie de luces doradas activa el diamante.|Un tir raté ne coûte pas de bille. La protection et le délai de combo dépendent de la difficulté. À pleine énergie, les points doublent pendant 15 s. Une série de cibles dorées active le diamant.|Fehlstarts kosten keine Kugel. Volle Energie verdoppelt die Punkte für 15 s. Alle Goldziele aktivieren den Diamanten.|Un lancio fallito non costa una pallina. L’energia piena raddoppia i punti per 15 s. Accendi tutti i bersagli dorati per attivare il diamante.|Um lançamento falho não custa uma bola. Energia cheia dobra os pontos por 15 s. Acenda todos os alvos dourados para ativar o diamante.
+pause|暂停与设置|暫停與設定|Pause & settings|一時停止・設定|일시정지 및 설정|Pausa y ajustes|Pause et réglages|Pause und Einstellungen|Pausa e impostazioni|Pausa e configurações
+paused|已暂停|已暫停|Paused|一時停止中|일시정지|En pausa|En pause|Pause|In pausa|Em pausa
+resume|继续|繼續|Resume|再開|계속|Continuar|Reprendre|Weiter|Riprendi|Continuar
+restart|重新开始|重新開始|Restart|やり直す|다시 시작|Reiniciar|Recommencer|Neustart|Ricomincia|Reiniciar
+over|游戏结束|遊戲結束|Game over|ゲーム終了|게임 종료|Fin de la partida|Partie terminée|Spiel vorbei|Partita finita|Fim de jogo
+again|再玩一局|再玩一局|Play again|もう一度|한 판 더|Volver a jugar|Rejouer|Noch mal|Gioca ancora|Jogar de novo
+new|新纪录！|新紀錄！|New best!|新記録！|신기록!|¡Nuevo récord!|Nouveau record !|Neuer Rekord!|Nuovo record!|Novo recorde!
+lang|语言|語言|Language|言語|언어|Idioma|Langue|Sprache|Lingua|Idioma
+auto|自动|自動|Auto|自動|자동|Automático|Automatique|Automatisch|Automatica|Automático
+difficulty|难度|難度|Difficulty|難易度|난이도|Dificultad|Difficulté|Schwierigkeit|Difficoltà|Dificuldade
+next|难度从新一局生效，各难度独立记录最高分。|難度從新一局生效，各難度獨立記錄最高分。|Changes apply next game. Each difficulty has its own best.|次のゲームから適用。最高点は難易度別です。|다음 게임부터 적용되며 최고 점수는 난이도별로 기록됩니다.|Los cambios se aplican en la próxima partida. Cada dificultad tiene su récord.|Les changements s’appliquent à la prochaine partie. Chaque difficulté a son record.|Änderungen gelten ab dem nächsten Spiel. Jede Stufe hat ihren eigenen Rekord.|Le modifiche valgono dalla prossima partita. Ogni difficoltà ha il suo record.|As mudanças valem na próxima partida. Cada dificuldade tem seu recorde.
+easy|休闲 · 5 球|休閒 · 5 球|Easy · 5|かんたん · 5|쉬움 · 5|Fácil · 5|Facile · 5|Leicht · 5|Facile · 5|Fácil · 5
+normal|标准 · 3 球|標準 · 3 球|Normal · 3|ふつう · 3|보통 · 3|Normal · 3|Normal · 3|Normal · 3|Normale · 3|Normal · 3
+hard|挑战 · 3 球|挑戰 · 3 球|Hard · 3|難しい · 3|어려움 · 3|Difícil · 3|Difficile · 3|Schwer · 3|Difficile · 3|Difícil · 3
+expert|专家 · 3 球|專家 · 3 球|Expert · 3|達人 · 3|전문가 · 3|Experto · 3|Expert · 3|Profi · 3|Esperto · 3|Especialista · 3
+quality|画质|畫質|Graphics|画質|화질|Gráficos|Graphismes|Grafik|Grafica|Gráficos
+eco|省电|省電|Eco|省電力|절전|Ahorro|Éco|Sparmodus|Risparmio|Econômico
+standard|标准|標準|Standard|標準|표준|Estándar|Standard|Standard|Standard|Padrão
+hd|高清|高畫質|High|高画質|고화질|Alta|Élevée|Hoch|Alta|Alta
+muteAll|全部静音|全部靜音|Mute all|すべてミュート|전체 음소거|Silenciar todo|Tout couper|Alles stummschalten|Disattiva tutto l’audio|Silenciar tudo
+unmuteAll|取消静音|取消靜音|Unmute|ミュート解除|음소거 해제|Restaurar el sonido|Rétablir le son|Ton einschalten|Riattiva l’audio|Ativar som
+sound|音效|音效|Sound|サウンド|효과음|Efectos de sonido|Effets sonores|Soundeffekte|Effetti sonori|Efeitos sonoros
+volume|音量|音量|Volume|音量|음량|Volumen|Volume|Lautstärke|Volume|Volume
+vibrate|震动反馈|震動回饋|Vibration|振動|진동|Vibración|Vibrations|Vibration|Vibrazione|Vibração
+controls|操作提示|操作提示|Control hints|操作ヒント|조작 힌트|Ayudas de control|Aide aux commandes|Steuerungstipps|Suggerimenti sui comandi|Dicas de controle
+reduce|减少动态效果|減少動態效果|Reduced motion|動きを減らす|모션 줄이기|Reducir animaciones|Réduire les animations|Weniger Bewegung|Riduci animazioni|Reduzir animações
+career|累计统计|累計統計|Career|通算記録|누적 기록|Estadísticas|Statistiques|Statistik|Statistiche|Estatísticas
+games|开局次数|開局次數|Games started|プレイ回数|시작한 게임|Partidas iniciadas|Parties lancées|Gestartete Spiele|Partite iniziate|Partidas iniciadas
+total|累计得分|累計得分|All points|累計スコア|총 점수|Puntos totales|Total de points|Gesamtpunkte|Punti totali|Total de pontos
+longest|最长连击|最長連擊|Best combo|最高コンボ|최고 콤보|Mejor combo|Meilleur combo|Beste Kombo|Combo migliore|Melhor combo
+time|最长单球|最長單球|Longest ball|最長時間|최장 시간|Bola más larga|Bille la plus longue|Längste Spielzeit pro Kugel|Durata massima per pallina|Maior tempo por bola
+sets|金灯完成次数|金燈完成次數|Light sets|ライト達成|표적 세트|Series de luces|Séries de cibles|Zielserien|Serie di luci|Séries de luzes
+single|最高单球分|最高單球分|Best ball|1球最高点|공 최고 점수|Mejor bola|Meilleure bille|Beste Kugel|Pallina migliore|Melhor bola
+quickStart|快速上手|快速入門|Quick start|遊び方|빠른 시작|Inicio rápido|Prise en main|Schnellstart|Guida rapida|Início rápido
+skipTour|跳过|跳過|Skip|スキップ|건너뛰기|Omitir|Passer|Überspringen|Salta|Pular
+goPlay|开始游戏|開始遊戲|Play|プレイ|시작|Jugar|Jouer|Spielen|Gioca|Jogar
+undoSave|恢复覆盖前的存档|還原覆寫前的存檔|Restore previous save|上書き前のデータに戻す|덮어쓰기 전 저장 복원|Restaurar la partida guardada anterior|Restaurer la sauvegarde précédente|Vorigen Spielstand wiederherstellen|Ripristina il salvataggio precedente|Restaurar o salvamento anterior
+frameCap|渲染帧率上限|畫面更新率上限|Render frame limit|描画上限|렌더링 제한|Límite de FPS|Limite d’images/s|Bildratenlimit|Limite fotogrammi|Limite de quadros
+nativeFPS|跟随屏幕|跟隨螢幕|Display rate|画面に合わせる|화면 주사율|Según la pantalla|Selon l’écran|Wie Bildschirm|Come lo schermo|Taxa da tela
+fps30|30 FPS|30 FPS|30 FPS|30 FPS|30 FPS|30 FPS|30 i/s|30 FPS|30 FPS|30 FPS
+fps45|45 FPS|45 FPS|45 FPS|45 FPS|45 FPS|45 FPS|45 i/s|45 FPS|45 FPS|45 FPS
+fps60|60 FPS|60 FPS|60 FPS|60 FPS|60 FPS|60 FPS|60 i/s|60 FPS|60 FPS|60 FPS
+warn|本地存储异常，成绩和设置可能丢失。请在关闭页面前导出存档。|本機儲存異常，成績和設定可能遺失。關閉前請匯出存檔。|Storage error. Scores and settings may be lost. Export before closing.|保存エラー。記録や設定が失われる可能性があります。閉じる前に書き出してください。|저장 오류입니다. 점수와 설정이 사라질 수 있으니 닫기 전에 내보내세요.|Error de almacenamiento. Puedes perder los récords y ajustes. Exporta la partida guardada antes de cerrar.|Erreur de stockage. Les scores et les réglages risquent d’être perdus. Exportez la sauvegarde avant de quitter.|Speicherfehler. Punkte und Einstellungen könnten verloren gehen. Exportiere den Spielstand vor dem Schließen.|Errore di salvataggio. Punteggi e impostazioni potrebbero andare persi. Esporta i dati prima di chiudere.|Erro ao salvar. Pontuações e configurações podem ser perdidas. Exporte os dados antes de fechar.
+noSnapshot|无法备份，已取消覆盖。请先导出存档并检查存储空间。|無法備份，已取消覆寫。請先匯出存檔並檢查儲存空間。|Backup failed. No changes made. Export and check storage.|バックアップできないため変更を中止しました。空き容量を確認してください。|백업 실패로 변경을 취소했습니다. 저장 공간을 확인하세요.|No se pudo crear una copia. No se aplicó ningún cambio. Exporta la partida guardada y comprueba el espacio disponible.|La sauvegarde de secours a échoué. Aucun changement n’a été appliqué. Exportez vos données et vérifiez l’espace disponible.|Sicherung fehlgeschlagen. Nichts geändert. Exportiere die Daten und prüfe den Speicherplatz.|Backup non riuscito. Nessuna modifica. Esporta i dati e verifica lo spazio libero.|Falha no backup. Nada foi alterado. Exporte os dados e confira o espaço livre.
+job0|命中 3 个不同撞柱|命中 3 個不同撞柱|Hit 3 different bumpers|別々のバンパー3個|다른 범퍼 3개 맞히기|Golpea 3 bumpers distintos|Touchez 3 bumpers différents|Triff 3 verschiedene Bumper|Colpisci 3 respingenti diversi|Acerte 3 rebatedores diferentes
+job1|点亮全部金灯|點亮全部金燈|Light all targets|全ライト点灯|모든 표적 켜기|Enciende todas las luces|Allumez toutes les cibles|Aktiviere alle Ziele|Accendi tutti i bersagli|Acenda todos os alvos
+job2|达成 5 连击|達成 5 連擊|Reach a 5-hit combo|5コンボ達成|5콤보 달성|Logra un combo de 5|Réalisez un combo de 5|5er-Kombo|Combo da 5|Combo de 5
+job3|单球坚持 30 秒|單球堅持 30 秒|Survive 30 s|30秒間キープ|30초 생존|Resiste 30 s|Tenez 30 s|Halte noch 30 s durch|Resisti altri 30 s|Resista por mais 30 s
+job4|单球得 10,000 分|單球得 10,000 分|10,000 in one ball|1球で10,000点|공 하나로 10,000점|Consigue 10.000 puntos con una bola|Marquez 10 000 points avec une bille|Weitere 10.000 Punkte|Ottieni altri 10.000 punti|Ganhe mais 10.000 pontos
+job5|达成 10 连击|達成 10 連擊|Reach a 10-hit combo|10コンボ達成|10콤보 달성|Logra un combo de 10|Réalisez un combo de 10|10er-Kombo|Combo da 10|Combo de 10
+extra|奖励一球|獎勵一球|Extra ball|追加ボール|추가 공|Bola extra|Bille supplémentaire|Extrakugel|Pallina extra|Bola extra
+save|救球保护|救球保護|Ball save|ボール保護|공 보호|Protección de bola|Protection de bille|Kugelschutz|Salvapallina|Proteção de bola
+saved|救球成功|救球成功|Ball saved|セーブ成功|공 세이브|Bola salvada|Bille sauvée|Kugel gerettet|Pallina salvata|Bola salva
+retry|请重新发射|請重新發射|Launch again|再発射|다시 발사|Lanza de nuevo|Relancez la bille|Erneut starten|Lancia di nuovo|Lance de novo
+lost|准备下一球|準備下一球|Next ball|次の球|다음 공|Siguiente bola|Bille suivante|Nächste Kugel|Prossima pallina|Próxima bola
+slow|慢动作|慢動作|Slow motion|スロー|슬로 모션|Cámara lenta|Ralenti|Zeitlupe|Rallentatore|Câmera lenta
+double|双倍得分|雙倍得分|Double score|得点2倍|점수 2배|Puntuación doble|Score doublé|Doppelte Punkte|Punti doppi|Pontos em dobro
+mega|强化撞柱|強化撞柱|Mega bumpers|バンパー強化|범퍼 강화|Bumpers reforzados|Bumpers renforcés|Mega-Bumper|Super respingenti|Super rebatedores
+jackpot|大奖|大獎|Jackpot|大当たり|잭팟|Premio mayor|Jackpot|Jackpot|Jackpot|Prêmio máximo
+charge|蓄力|蓄力|Charge|パワー|파워|Carga|Charge|Spannen|Carica|Carregar
+mode|玩法模式|玩法模式|Mode|モード|모드|Modo|Mode|Spielmodus|Modalità|Modo
+arcade|经典街机|經典街機|Arcade|アーケード|아케이드|Clásico|Arcade|Arcade|Arcade|Clássico
+blitz|90 秒冲刺|90 秒衝刺|90 s rush|90秒ラッシュ|90초 러시|Contrarreloj de 90 s|Sprint de 90 s|90-Sekunden-Sprint|Sprint di 90 s|Corrida de 90 s
+survival|无尽升压|無盡升壓|Endless surge|エンドレス|무한 가속|Presión sin fin|Pression infinie|Endlosmodus|Pressione infinita|Pressão infinita
+practice|自由练习|自由練習|Practice|練習|연습|Práctica libre|Entraînement|Training|Allenamento|Treino
+daily|每日挑战|每日挑戰|Daily circuit|デイリー|일일 도전|Desafío diario|Défi du jour|Tagesaufgabe|Sfida giornaliera|Desafio diário
+layout|球台|球檯|Table|テーブル|테이블|Mesa|Plateau|Tisch|Tavolo|Mesa
+classic|01 · 电路|01 · 電路|01 · Circuit|01 · 回路|01 · 회로|01 · Circuito|01 · Circuit|01 · Schaltkreis|01 · Circuito|01 · Circuito
+orbit|02 · 轨道|02 · 軌道|02 · Orbit|02 · 軌道|02 · 궤도|02 · Órbita|02 · Orbite|02 · Umlaufbahn|02 · Orbita|02 · Órbita
+prism|03 · 棱镜|03 · 稜鏡|03 · Prism|03 · プリズム|03 · 프리즘|03 · Prisma|03 · Prisme|03 · Prisma|03 · Prisma|03 · Prisma
+theme|灯光主题|燈光主題|Lighting|ライト|조명|Iluminación|Éclairage|Beleuchtung|Illuminazione|Iluminação
+ice|冰川|冰川|Glacier|氷河|빙하|Glaciar|Glacier|Gletscher|Ghiacciaio|Geleira
+neon|霓虹都市|霓虹都市|Neon city|ネオン|네온|Ciudad de neón|Ville néon|Neonstadt|Città al neon|Cidade neon
+solar|太阳风暴|太陽風暴|Solar flare|太陽嵐|태양 폭풍|Llamarada solar|Éruption solaire|Sonneneruption|Brillamento solare|Erupção solar
+mint|翡翠核心|翡翠核心|Emerald|翡翠|에메랄드|Esmeralda|Émeraude|Smaragd|Smeraldo|Esmeralda
+void|暗物质|暗物質|Dark matter|暗黒物質|암흑 물질|Materia oscura|Matière noire|Dunkle Materie|Materia oscura|Matéria escura
+retro|复古街机|復古街機|Retro|レトロ|레트로|Retro|Rétro|Retro|Retrò|Retrô
+multi|多球模式|多球模式|Multiball|マルチボール|멀티볼|Multibola|Multibille|Multiball|Multiball|Multibola
+skill|技巧发射|技巧發射|Skill shot|スキルショット|스킬 샷|Tiro de precisión|Tir d’adresse|Präzisionsschuss|Tiro di precisione|Lançamento preciso
+skillHit|技巧命中|技巧命中|Skill hit|スキル成功|스킬 성공|¡Buen tiro!|Tir d’adresse réussi|Präzisionstreffer|Tiro riuscito|Acerto preciso
+perfect|完美发射|完美發射|Perfect shot|パーフェクト|완벽 발사|Tiro perfecto|Tir parfait|Perfekter Schuss|Tiro perfetto|Lançamento perfeito
+portal|隐藏通道|隱藏通道|Secret passage|隠し通路|숨은 통로|Pasaje secreto|Passage secret|Geheimgang|Passaggio segreto|Passagem secreta
+super|超级大奖|超級大獎|Super jackpot|超大当たり|슈퍼 잭팟|Superpremio|Super jackpot|Superjackpot|Super jackpot|Superprêmio
+extend|狂热续时|狂熱續時|Fever extended|延長|피버 연장|Fiebre prolongada|Frénésie prolongée|Fieber verlängert|Febbre prolungata|Febre prolongada
+music|电子配乐|電子配樂|Synth music|電子音楽|전자 음악|Música electrónica|Musique électronique|Synth-Musik|Musica elettronica|Música eletrônica
+musicVol|配乐音量|配樂音量|Music level|音楽音量|음악 볼륨|Volumen de la música|Volume de la musique|Musiklautstärke|Volume musica|Volume da música
+assist|挡板区轨迹预测|擋板區軌跡預測|Flipper trajectory preview|フリッパー付近の軌道予測|플리퍼 궤적 예측|Trayectoria cerca de las paletas|Trajectoire près des batteurs|Flugbahn am Flipper|Traiettoria vicino alle palette|Trajetória perto das palhetas
+south|左侧发射键|左側發射鍵|Left launch key|左発射キー|왼쪽 발사|Lanzador a la izquierda|Lanceur à gauche|Starttaste links|Tasto di lancio a sinistra|Botão de lançamento à esquerda
+pad|显示独立发射键|顯示獨立發射鍵|Launch button|発射ボタン|발사 버튼|Botón de lanzamiento|Bouton de lancement|Starttaste anzeigen|Mostra tasto di lancio|Mostrar botão de lançamento
+sensitivity|下拉灵敏度|下拉靈敏度|Pull sensitivity|感度|당김 감도|Sensibilidad del lanzador|Sensibilité du lanceur|Zugempfindlichkeit|Sensibilità del lanciatore|Sensibilidade do lançador
+full|切换全屏|切換全螢幕|Toggle fullscreen|全画面|전체 화면|Alternar pantalla completa|Basculer en plein écran|Vollbild umschalten|Attiva o disattiva schermo intero|Alternar tela cheia
+features|本局规则|本局規則|Live rules|ルール|현재 규칙|Reglas en partida|Règles en cours de partie|Spielregeln|Regole in gioco|Regras em jogo
+live|即时生效。关闭多球后不再生成新球，场上的球继续；关闭技巧发射会取消当前挑战，开启后从下次发射生效。|即時生效。關閉多球不移除場上的球；技巧關閉即取消，開啟後下次發射生效。|Live switches. Existing balls stay in play. Skill off cancels the attempt; turning it on arms the next launch.|即時変更。既存の球は残ります。スキルをオフで中止、オンで次の発射から。|기존 공은 유지됩니다. 스킬을 끄면 시도가 취소되며 켜면 다음 발사부터 적용됩니다.|Estos cambios son inmediatos. Desactivar multibola no retira las bolas en juego. Desactivar el tiro de precisión cancela el intento; al reactivarlo se aplica al próximo lanzamiento.|Ces réglages s’appliquent immédiatement. Désactiver le multibille ne retire aucune bille en jeu. Désactiver le tir d’adresse annule la tentative ; sa réactivation s’applique au prochain tir.|Änderungen gelten sofort. Vorhandene Kugeln bleiben im Spiel. Das Ausschalten des Präzisionsschusses beendet den Versuch. Beim Einschalten gilt er ab dem nächsten Start.|Le modifiche sono immediate. Le palline in gioco restano sul tavolo. Disattivare il tiro di precisione annulla il tentativo. Riattivalo per il prossimo lancio.|As mudanças são imediatas. As bolas em jogo continuam na mesa. Desativar o lançamento preciso cancela a tentativa. Ao reativar, ele vale no próximo lançamento.
+next2|模式、难度和球台下局生效。每日挑战按本地日期固定球台和随机种子，统一普通难度，开启多球与技巧，关闭轨迹预测。|模式、難度和球檯下局生效。每日挑戰依本機日期固定球檯與種子，普通難度，開啟多球與技巧，關閉軌跡預測。|Mode, difficulty and table apply next game. Daily uses local date for table and seed: Normal, multiball and skill on, preview off.|モード・難易度・台は次のゲームから。デイリーは現地日付で台とシードを固定。標準、マルチとスキル有効、軌道予測なし。|모드·난이도·테이블은 다음 게임부터 적용됩니다. 일일 도전은 현지 날짜별 테이블과 시드 고정, 보통 난이도, 멀티볼·스킬 켜짐, 궤적 예측 꺼짐.|El modo, la dificultad y la mesa se aplican en la próxima partida. El desafío diario fija la mesa y la semilla según la fecha local: dificultad normal, multibola y precisión activadas, trayectoria desactivada.|Le mode, la difficulté et le plateau s’appliquent à la prochaine partie. Le défi du jour fixe le plateau et la graine selon la date locale : difficulté normale, multibille et tir d’adresse activés, prévision désactivée.|Modus, Stufe und Tisch gelten ab dem nächsten Spiel. Das Ortsdatum bestimmt Tisch und Zufallsfolge der Tagesaufgabe. Normal, Multiball und Präzisionsschuss an, Flugbahn aus.|Modalità, difficoltà e tavolo cambiano dalla prossima partita. Nella sfida giornaliera la data locale fissa tavolo e sequenza casuale. Difficoltà normale, multiball e tiro di precisione attivi, traiettoria disattivata.|Modo, dificuldade e mesa mudam na próxima partida. No desafio diário, a data local define a mesa e a sequência aleatória. Dificuldade normal, multibola e lançamento preciso ativos, trajetória desativada.
+extraRules|慢动作任务自带 8 秒慢动作；技巧或慢动作超时未达标则换任务。无尽模式重力封顶后，球速上限和弹射力度渐增，连击时间缩短。预测线假设保持当前挡板操作。|慢動作任務附 8 秒慢動作；技巧或慢動作逾時未完成則更換任務。無盡模式重力封頂後提高球速上限和彈射力，縮短連擊時間。預測線假設擋板操作不變。|Slow missions grant 8 s of slow motion. Missed skill and slow missions rotate on timeout. After the gravity cap, Endless raises speed limits and kicks and shortens combos. Preview assumes unchanged controls.|スロー任務は8秒付き。スキル・スローは時間切れで交代。無限は重力上限後も最高速と反発力が上がり、コンボ猶予が短縮。予測は操作を維持した場合。|슬로우 미션은 8초 제공. 스킬·슬로우 실패 시 임무 교체. 무한 모드는 중력 상한 이후 최고 속도와 반발력 증가, 콤보 시간 단축. 예측은 현재 입력 기준.|La misión de cámara lenta concede 8 s de efecto. Si una misión de precisión o cámara lenta caduca, se sustituye. Al llegar al límite de gravedad, el modo sin fin aumenta la velocidad máxima y el rebote y acorta los combos. La trayectoria supone que no cambias los controles.|La mission au ralenti accorde 8 s d’effet. Si une mission de tir d’adresse ou de ralenti expire, elle est remplacée. Au plafond de gravité, le mode infini augmente la vitesse maximale et la force des rebonds, et raccourcit le délai de combo. La prévision suppose des commandes inchangées.|Zeitlupenaufgaben geben 8 s Zeitlupe. Nach Ablauf wechseln unerfüllte Präzisions- und Zeitlupenaufgaben. Bei maximaler Schwerkraft steigen im Endlosmodus Höchsttempo und Rückstoß, das Kombofenster wird kürzer. Die Vorschau gilt bei unveränderter Steuerung.|Le missioni al rallentatore offrono 8 s di effetto. Le missioni di precisione e rallentatore scadute vengono sostituite. In modalità infinita, al limite di gravità aumentano velocità massima e spinta e si riduce il tempo per le combo. La previsione presuppone comandi invariati.|Missões de câmera lenta dão 8 s de efeito. Missões de precisão e câmera lenta são trocadas ao expirar. No modo infinito, após o limite de gravidade, aumentam a velocidade máxima e o impulso e diminui o intervalo dos combos. A previsão pressupõe comandos constantes.
+more|多球：同一球集齐两轮、三轮金灯分别补至 2、3 球；20 连击或狂热中完成任务也能增球。全部落下才结算。亮灯后 12 秒内进入侧边绿门可传送。|多球：同球兩輪、三輪金燈補至 2、3 球；20 連擊或狂熱中完成任務也可增球。全落才結算。亮燈後 12 秒內可走側門。|Two/three sets on one life fill to 2/3 balls. Chain 20 or finish a fever mission for another. Only the last drain counts. Side portals open for 12 s after a set.|同一球で2/3周点灯で2/3球。20コンボかフィーバー中のミッションで追加。最後の球で終了。点灯後12秒間は側面の門へ。|한 생명에서 2/3세트로 2/3볼. 20콤보나 피버 중 미션으로 추가. 마지막 공만 차감. 점등 후 12초간 포털 개방.|Completa 2 o 3 series con la misma bola para tener 2 o 3 bolas. Un combo de 20 o una misión completada durante la fiebre añade otra. Solo cuenta la caída de la última bola. Los portales laterales se abren 12 s tras cada serie.|Terminez 2 ou 3 séries avec la même bille pour en avoir 2 ou 3. Un combo de 20 ou une mission accomplie en frénésie en ajoute une. Seule la perte de la dernière compte. Les portails latéraux s’ouvrent 12 s après chaque série.|Zwei oder drei Zielserien pro Leben füllen auf 2 oder 3 Kugeln auf. Eine 20er-Kombo oder eine Aufgabe im Fieber bringt eine weitere. Nur die letzte verlorene Kugel zählt. Nach jeder Serie öffnen sich die Seitenportale für 12 s.|Completa 2 o 3 serie nella stessa vita per arrivare a 2 o 3 palline. Una combo da 20 o una missione completata durante la febbre ne aggiunge una. Conta solo la perdita dell’ultima. I portali laterali si aprono per 12 s dopo ogni serie.|Complete 2 ou 3 séries na mesma vida para chegar a 2 ou 3 bolas. Um combo de 20 ou uma missão concluída durante a febre adiciona uma bola. Só a perda da última conta. Os portais laterais abrem por 12 s após cada série.
+aim|技巧：蓄力 62–80% 入场得 1,000 分；入场后 3 秒内原球首次撞金灯另奖 1,000（精准 2,500，精准撞 3 号灯 5,000）。连续命中另加 5,000。|技巧：蓄力 62–80% 入場得 1,000；3 秒內原球撞金燈另獎 1,000（精準 2,500，精準撞 3 號 5,000）。連續命中另加 5,000。|62–80% power: +1,000 on entry. First gold hit within 3 s: +1,000, precise +2,500 or precise #3 +5,000. Streak +5,000.|62–80%で入場+1,000。3秒以内に金を打つと+1,000、精密+2,500、精密で③+5,000。連続+5,000。|62–80% 진입 +1,000. 3초 내 첫 금빛 표적 +1,000, 정밀 +2,500, 정밀 ③ +5,000. 연속 +5,000.|Con 62–80 % de carga, entrar da 1.000 puntos. Primera luz dorada en 3 s: +1.000, +2.500 con tiro preciso o +5.000 si es preciso y toca la n.º 3. Racha: +5.000.|Avec 62–80 % de charge, l’entrée rapporte 1 000 points. Première cible dorée en 3 s : +1 000, +2 500 avec un tir précis ou +5 000 si le tir est précis et touche la cible n° 3. Série : +5 000.|62–80 % Stärke: +1.000 beim Start. Erstes Goldziel in 3 s: +1.000, präzise +2.500, präzise auf Nr. 3 +5.000. Serie: +5.000.|Potenza al 62–80%: +1.000 all’ingresso. Primo bersaglio dorato entro 3 s: +1.000, tiro preciso +2.500, tiro preciso sul n. 3 +5.000. Serie: +5.000.|Força de 62–80%: +1.000 na entrada. Primeiro alvo dourado em 3 s: +1.000, tiro preciso +2.500, preciso no alvo 3 +5.000. Sequência: +5.000.
+rules2|入场失败不扣球。每球首次入场保护 / 连击间隔：|入場失敗不扣球。每球首次入場保護 / 連擊間隔：|Free failed launches. First-entry save / combo gap:|発射失敗は無料。保護 / コンボ間隔：|발사 실패 무료. 첫 진입 보호 / 콤보 간격:|Un lanzamiento fallido no cuesta una bola. Protección al entrar / intervalo de combo:|Un tir raté ne coûte pas de bille. Protection à l’entrée / délai de combo :|Fehlstarts kosten keine Kugel. Startschutz / Kombozeit:|Un lancio fallito non costa una pallina. Protezione iniziale / intervallo combo:|Falhar no lançamento não custa bola. Proteção inicial / intervalo do combo:
+modes|能量满后狂热 15 秒，得分翻倍。冲刺只计球在场时间；无尽每次失球加速；练习不计成绩，开启多球时入场即三球。榜单仅计经典模式，按难度分组。|能量滿後狂熱 15 秒。衝刺只計在場時間；無盡失球加速；練習不計分，開啟多球時入場即三球。榜單僅計經典，按難度分組。|Full energy doubles points for 15 s. Rush counts live play. Endless speeds up on drains. Practice is untracked; multiball starts it with 3 balls. Top 10: Arcade by difficulty.|満タンで15秒得点2倍。ラッシュはプレイ中のみ。無限は失球で加速。練習は記録なし。マルチ有効なら練習は3球。順位は難易度別アーケード。|에너지 충전 시 15초간 2배. 러시는 플레이 시간만 집계. 무한은 실점 시 가속. 연습 기록 제외. 멀티볼 연습은 3볼로 시작. 순위는 난이도별 아케이드.|La energía llena duplica los puntos durante 15 s. El contrarreloj solo cuenta el tiempo en juego. Sin fin: cada pérdida acelera el juego. La práctica no guarda récords y, con multibola, empieza con 3 bolas. Top 10 del modo clásico por dificultad.|L’énergie pleine double les points pendant 15 s. Le sprint ne compte que le temps de jeu. En mode infini, chaque bille perdue accélère le jeu. L’entraînement n’enregistre pas les scores et démarre à 3 billes si le multibille est actif. Top 10 Arcade par difficulté.|Volle Energie verdoppelt die Punkte für 15 s. Der Sprint zählt nur die aktive Spielzeit. Im Endlosmodus steigt das Tempo nach jedem Verlust. Training ohne Wertung, mit Multiball ab 3 Kugeln. Top 10 im Arcade-Modus je Stufe.|Energia piena: punti doppi per 15 s. Lo sprint conta solo il gioco attivo. La modalità infinita accelera a ogni perdita. L’allenamento non registra i risultati e con multiball inizia con 3 palline. Top 10 Arcade per difficoltà.|Energia cheia dobra os pontos por 15 s. A corrida conta apenas o tempo em jogo. O modo infinito acelera a cada perda. O treino não registra resultados e começa com 3 bolas se a multibola estiver ativa. Top 10 clássico por dificuldade.
+finish|结束本局|結束本局|End run|終了|게임 종료|Terminar partida|Terminer la partie|Spiel beenden|Termina partita|Encerrar partida
+replay|精彩回放 · 最长 8 秒|精彩回放 · 最長 8 秒|Highlights · up to 8 s|ハイライト · 最大8秒|하이라이트 · 최대 8초|Mejores momentos · hasta 8 s|Temps forts · 8 s max.|Höhepunkte · bis 8 s|Momenti migliori · max 8 s|Melhores momentos · até 8 s
+stop|返回结算|返回結算|Back to results|結果へ|결과로|Volver a los resultados|Retour aux résultats|Zum Ergebnis|Torna ai risultati|Voltar aos resultados
+archive|记录与存档|紀錄與存檔|Records & saves|記録と保存|기록 및 저장|Récords y partidas guardadas|Records et sauvegardes|Rekorde und Spielstände|Record e salvataggi|Recordes e dados salvos
+rank|经典前十|經典前十|Arcade top 10|トップ10|톱 10|Top 10 clásico|Top 10 Arcade|Arcade-Top-10|Top 10 Arcade|Top 10 clássico
+awards|成就|成就|Achievements|実績|업적|Logros|Succès|Erfolge|Obiettivi|Conquistas
+backup|导出存档|匯出存檔|Export save|書き出し|내보내기|Exportar partida guardada|Exporter la sauvegarde|Spielstand exportieren|Esporta salvataggio|Exportar dados
+restore|导入存档|匯入存檔|Import save|読み込み|가져오기|Importar partida guardada|Importer une sauvegarde|Spielstand importieren|Importa salvataggio|Importar dados
+clear|清空记录|清空紀錄|Clear records|記録削除|기록 삭제|Borrar récords|Effacer les records|Rekorde löschen|Cancella record|Apagar recordes
+defaults|恢复设置|恢復設定|Reset settings|設定リセット|설정 초기화|Restablecer ajustes|Réinitialiser les réglages|Einstellungen zurücksetzen|Ripristina impostazioni|Redefinir configurações
+confirm|确认操作？将放弃当前局并重新开始。|確認操作？將放棄當前局並重新開始。|Confirm? This discards the run and starts a new game.|現在のゲームを終了して続けますか？|현재 게임을 포기하고 진행할까요?|¿Confirmas? Se abandonará esta partida y se iniciará otra.|Confirmer ? La partie en cours sera abandonnée et une autre commencera.|Fortfahren? Das aktuelle Spiel wird verworfen und ein neues gestartet.|Confermi? La partita in corso verrà abbandonata e ne inizierà una nuova.|Confirmar? A partida atual será descartada e uma nova começará.
+bad|存档无效，未导入|存檔無效，未匯入|Invalid save. Not imported.|無効なデータ|잘못된 저장 파일|Partida guardada no válida. No se importó.|Sauvegarde invalide. Importation annulée.|Ungültiger Spielstand. Import abgebrochen.|Salvataggio non valido. Importazione annullata.|Dados inválidos. Importação cancelada.
+quest|任务完成|任務完成|Missions|達成|미션 완료|Misiones|Missions|Aufgaben|Missioni|Missões
+rescue|救球|救球|Saves|セーブ|세이브|Bolas salvadas|Billes sauvées|Gerettete Kugeln|Palline salvate|Bolas salvas
+triple|三球同场|三球同場|Triple ball|3球|트리플 볼|Triple bola|Triple bille|Dreifachball|Tripla pallina|Bola tripla
+diamond|菱形|菱形|Diamond|ダイヤ|다이아|Diamante|Diamant|Diamant|Diamante|Diamante
+hot|狂热次数|狂熱次數|Fevers|フィーバー|피버|Fiebres|Frénésies|Fieberphasen|Fasi di febbre|Febres
+job3|再坚持 30 秒|再堅持 30 秒|Last 30 more seconds|あと30秒|30초 더 생존|Resiste 30 s más|Tenez encore 30 s|Halte noch 30 s durch|Resisti altri 30 s|Resista por mais 30 s
+job4|再得 10,000 分|再得 10,000 分|Earn 10,000 more|さらに10,000点|10,000점 더 획득|Consigue 10.000 puntos más|Gagnez 10 000 points de plus|Weitere 10.000 Punkte|Ottieni altri 10.000 punti|Ganhe mais 10.000 pontos
+job6|命中撞柱 10 次|命中撞柱 10 次|10 bumper hits|バンパー10回|범퍼 10회|Golpea 10 veces los bumpers|Touchez les bumpers 10 fois|10 Bumper-Treffer|Colpisci i respingenti 10 volte|Acerte os rebatedores 10 vezes
+job7|连撞左右柱|連撞左右柱|Alternate side bumpers|左右を交互に打つ|좌우 범퍼 연속|Alterna los bumpers laterales|Alternez les bumpers latéraux|Triff die Seitenbumper abwechselnd|Alterna i respingenti laterali|Alterne os rebatedores laterais
+job8|依次点亮 1→2→3|依次點亮 1→2→3|Light 1 → 2 → 3|順に 1 → 2 → 3|순서대로 1 → 2 → 3|Enciende las luces en orden: 1 → 2 → 3|Allumez les cibles dans l’ordre : 1 → 2 → 3|Aktiviere 1 → 2 → 3|Accendi 1 → 2 → 3|Acenda 1 → 2 → 3
+job9|达成 15 连击|達成 15 連擊|15-hit combo|15コンボ|15콤보|Logra un combo de 15|Réalisez un combo de 15|15er-Kombo|Combo da 15|Combo de 15
+job10|再坚持 60 秒|再堅持 60 秒|Last 60 more seconds|あと60秒|60초 더 생존|Resiste 60 s más|Tenez encore 60 s|Halte noch 60 s durch|Resisti altri 60 s|Resista por mais 60 s
+job11|再得 30,000 分|再得 30,000 分|Earn 30,000 more|さらに30,000点|30,000점 더 획득|Consigue 30.000 puntos más|Gagnez 30 000 points de plus|Weitere 30.000 Punkte|Ottieni altri 30.000 punti|Ganhe mais 30.000 pontos
+job12|再激活 2 次狂热|再激活 2 次狂熱|Trigger fever twice|フィーバー2回|피버 2회|Activa la fiebre dos veces|Activez deux fois la frénésie|Zweimal Fieber auslösen|Attiva la febbre 2 volte|Ative a febre 2 vezes
+job13|技巧发射成功|技巧發射成功|Land a skill shot|スキル成功|스킬 성공|Logra un tiro de precisión|Réussissez un tir d’adresse|Präzisionstreffer landen|Esegui un tiro di precisione|Faça um lançamento preciso
+job14|领取 2 次菱形奖励|領取 2 次菱形獎勵|Claim 2 diamonds|ダイヤ2回|다이아 2회|Recoge 2 diamantes|Récupérez 2 diamants|Sammle 2 Diamanten|Raccogli 2 diamanti|Colete 2 diamantes
+job15|慢动作中得 3,000 分|慢動作中得 3,000 分|3,000 in slow motion|スローで3,000点|슬로우 중 3,000점|Consigue 3.000 puntos en cámara lenta|Marquez 3 000 points au ralenti|3.000 Punkte in Zeitlupe|3.000 punti al rallentatore|3.000 pontos em câmera lenta
+job16|完成 3 轮金灯|完成 3 輪金燈|Complete 3 sets|3周点灯|점등 3세트|Completa 3 series de luces|Terminez 3 séries de cibles|Schließe 3 Zielserien ab|Completa 3 serie di luci|Complete 3 séries de luzes
+job17|狂热中 10 连击|狂熱中 10 連擊|10 combo in fever|フィーバーで10コンボ|피버 중 10콤보|Logra un combo de 10 durante la fiebre|Réalisez un combo de 10 en frénésie|10er-Kombo im Fieber|Combo da 10 durante la febbre|Combo de 10 durante a febre
+job18|触发弹射区 5 次|觸發彈射區 5 次|Hit 5 slings|スリング5回|슬링 5회|Golpea los rebotes laterales 5 veces|Touchez les catapultes 5 fois|Triff 5-mal die Schleudern|Colpisci le fionde 5 volte|Acerte os impulsores 5 vezes
+job19|点亮 2 盏灯|點亮 2 盞燈|Light 2 targets|2個点灯|2개 점등|Enciende 2 luces|Allumez 2 cibles|Aktiviere 2 Ziele|Accendi 2 bersagli|Acenda 2 alvos
+job20|累计命中 12 次|累計命中 12 次|12 total hits|12回ヒット|12회 명중|Acumula 12 golpes|Effectuez 12 touches|12 Treffer insgesamt|12 colpi totali|12 acertos no total
+job21|多球中命中 4 次|多球中命中 4 次|4 multiball hits|マルチで4回|멀티볼 4회|Da 4 golpes en multibola|Effectuez 4 touches en multibille|4 Treffer im Multiball|4 colpi in multiball|4 acertos na multibola
+job22|领取菱形奖励|領取菱形獎勵|Claim a diamond|ダイヤを取る|다이아 획득|Recoge un diamante|Récupérez un diamant|Sammle einen Diamanten|Raccogli un diamante|Colete um diamante
+job23|再坚持 15 秒|再堅持 15 秒|Last 15 more seconds|あと15秒|15초 더 생존|Resiste 15 s más|Tenez encore 15 s|Halte noch 15 s durch|Resisti altri 15 s|Resista por mais 15 s`;
   for(const row of rows.split('\n')){
     const [k,...vals]=row.split('|');
-    if(vals.length!==5)throw Error(k);
+    if(vals.length!==loc.length)throw Error(k);
     lex[k]=vals
   }
   function norm(tag){
     let a=String(tag||'').replace(/_/g,'-').toLowerCase().split('-');
     if(a[0]==='zh')return a.includes('hans')?'zh-CN':a.some(s=>['tw','mo','hk','hant'].includes(s))?'zh-TW':'zh-CN';
+    if(a[0]==='pt')return 'pt-BR';
     return loc.includes(a[0])?a[0]:null
   }
   let storageOK=true;
@@ -473,7 +475,7 @@ if(!prior)for(const k of ['pinball_best_v3','pinball_android_best_v2','pinball_a
       for(const val of optLists[k]){
         let option=document.createElement('option');
         option.value=val;
-        option.textContent=loc.includes(val)?['简体中文','繁體中文','English','日本語','한국어'][loc.indexOf(val)]:t(val);
+        option.textContent=loc.includes(val)?['简体中文','繁體中文','English','日本語','한국어','Español','Français','Deutsch','Italiano','Português (Brasil)'][loc.indexOf(val)]:t(val);
         sel.append(option)
       }
       sel.value=prefs[k]
